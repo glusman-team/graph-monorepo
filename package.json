@@ -19,9 +19,9 @@
     "docs:verify": "npm run verify --workspace @graph-monorepo/docs"
   },
   "devDependencies": {
-    "@naxodev/gonx": "^5.0.0",
-    "knip": "6.46.0",
-    "nx": "24.0.6"
+    "@naxodev/gonx": "^5.0.1",
+    "knip": "6.49.0",
+    "nx": "24.1.0"
   },
   "overrides": {
     "minimatch": "11.0.4",
