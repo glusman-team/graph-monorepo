@@ -212,9 +212,20 @@ _DIAGNOSTIC_CUES = re.compile(
 )
 
 
+_COMPARATIVE_RESPONSE = re.compile(
+    r"\b(?:effects?|responses?|efficacy)\b[^.!?;]*"
+    r"\b(?:greater|less|higher|lower|stronger|weaker)\s+in\b[^.!?;]*\bthan\s+in\b",
+    re.IGNORECASE,
+)
+
+
 def _is_non_indication_sentence(sentence: str) -> bool:
-    """Whether a sentence disclaims treatment or describes diagnosis rather than therapy."""
-    return bool(_NEGATION_CUES.search(sentence) or _DIAGNOSTIC_CUES.search(sentence))
+    """Exclude disclaimers, diagnosis, and comparative response from indication support."""
+    return bool(
+        _NEGATION_CUES.search(sentence)
+        or _DIAGNOSTIC_CUES.search(sentence)
+        or _COMPARATIVE_RESPONSE.search(sentence)
+    )
 
 
 #: Sentence/bullet boundaries inside an SPL section: blank-or-single newlines separate the
