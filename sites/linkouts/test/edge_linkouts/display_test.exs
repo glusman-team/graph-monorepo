@@ -1255,6 +1255,32 @@ defmodule EdgeLinkouts.DisplayTest do
       refute rendered =~ "original_sex_qualifier"
     end
 
+    test "Black population qualifiers read as patients from names and source text" do
+      config = Display.get("infores:drugapprovals-kp")
+
+      doc = %{
+        "subject" => "CHEBI:1",
+        "subject_name" => "torasemide",
+        "object" => "MONDO:1",
+        "object_name" => "heart failure",
+        "predicate" => "biolink:treats",
+        "population_context_qualifier" => "UMLS:C0005680",
+        "population_context_qualifier_name" => "Black - ethnic group (ethnic group)",
+        "supporting_text" => ["original_population_context_qualifier: black"]
+      }
+
+      named = config |> Display.edge(doc, @v1) |> Segment.to_text()
+
+      original =
+        config
+        |> Display.edge(Map.delete(doc, "population_context_qualifier_name"), @v1)
+        |> Segment.to_text()
+
+      assert named =~ ", in Black patients."
+      assert original =~ ", in Black patients."
+      refute named =~ "in Black - ethnic group"
+    end
+
     test "a qualifier without a concept name still reads from the source log line" do
       config = Display.get("infores:drugapprovals-kp")
 
