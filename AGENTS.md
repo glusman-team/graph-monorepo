@@ -54,9 +54,11 @@ Monorepo for ISB multiomics knowledge-graph pipelines and their reader:
   imports are banned repo-wide by `scripts/check_no_dataclasses.py` (`make no-dataclass-check`,
   pre-push hook, CI). Frozen value objects use `model_config = ConfigDict(frozen=True)`;
   unknown keys must fail, so config models add `extra="forbid"`.
-- Formatting: ruff (python, line-length 100), golangci-lint+gofmt (go),
-  `mix format` (elixir), prettier (docs), nixfmt-tree (nix) - all wired into
-  `prek.toml` two-stage hooks (pre-commit = fast auto-fix, pre-push =
+- Linting/formatting: ruff with `PERF` (python, line-length 100),
+  golangci-lint with `fatcontext`/`perfsprint`/`prealloc` + gofmt (go),
+  oxlint correctness/performance (standalone JS/TS), `mix format` (elixir),
+  prettier (docs), statix + nixfmt-tree (nix) - all wired into `prek.toml`
+  two-stage hooks (pre-commit = fast auto-fix, pre-push =
   `nx affected` + locks + flake check).
 - Commits: conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `test:`).
 - Plain ASCII in all user-facing text. No em dashes, no unicode arrows/bullets.
@@ -91,7 +93,7 @@ Monorepo for ISB multiomics knowledge-graph pipelines and their reader:
 ```sh
 make dev            # dg dev, UI http://localhost:3000
 make up             # process-compose: dagster-daemon + webserver (fixed ports)
-make test / lint / fmt / hooks / locks / dead-code-check / check
+make test / lint / fmt / hooks / locks / dead-code-check / statix-check / check
 make typecheck      # dialyzer type checking for the linkouts Phoenix reader
 make help           # component commands (dakp-*, linkouts-*, docs-*)
 npx nx affected -t test          # fast loop: only what changed

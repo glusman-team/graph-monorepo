@@ -86,7 +86,7 @@ func TestRegisterManyMatchesSequentialRegister(t *testing.T) {
 	store := Store{Workdir: workdir}
 
 	// Sequential oracle.
-	var wantRefs []ArtifactRef
+	wantRefs := make([]ArtifactRef, 0, len(inputs))
 	wantManifests := map[string][]byte{}
 	for _, in := range inputs {
 		ref, err := store.Register(in)

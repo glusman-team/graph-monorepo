@@ -22,7 +22,7 @@ func faersFixtureRefs(t *testing.T) []ArtifactRef {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("faers fixtures: %v (%d)", err, len(files))
 	}
-	var refs []ArtifactRef
+	refs := make([]ArtifactRef, 0, len(files))
 	for _, f := range files {
 		abs, _ := filepath.Abs(f)
 		id, err := blake3store.HashFile(abs)
@@ -344,7 +344,7 @@ func TestFAERSIncrementalQuarterCache(t *testing.T) {
 func TestFAERSQuarterCacheInvalidatesOnContentChange(t *testing.T) {
 	ctx := context.Background()
 	dir := t.TempDir()
-	var refs []ArtifactRef
+	refs := make([]ArtifactRef, 0, 5)
 	mutated := ""
 	for _, name := range []string{"DEMO24Q2.txt", "DRUG24Q2.txt", "INDI24Q2.txt", "REAC24Q2.txt", "RPSR24Q2.txt"} {
 		body, err := os.ReadFile(filepath.Join("..", "faers", "testdata", name))

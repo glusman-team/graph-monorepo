@@ -107,4 +107,4 @@ Real Cosmos and Fly operations are explicit later deployment steps, not test tar
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and `AGENTS.md`. CI includes scoped fan-out, contract regeneration/readback, race tests, Python/Go/Nix/JS dead-code analysis (Vulture, deadcode, deadnix, knip), strict Phoenix checks, Dialyzer, Docker smoke, Actionlint, ShellCheck, Hadolint, secret scanning, and blocking Go/Hex/npm vulnerability audits. No vulnerability gate is permanently informational.
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and `AGENTS.md`. CI includes scoped fan-out, contract regeneration/readback, race tests, Ruff `PERF` and Go performance linting, Oxlint correctness/performance checks, Python/Go/Nix/JS dead-code analysis (Vulture, deadcode, deadnix, knip), statix, strict Phoenix checks, Dialyzer, Docker smoke, Actionlint, ShellCheck, Hadolint, secret scanning, and blocking Go/Hex/npm vulnerability audits. No vulnerability gate is permanently informational.

@@ -2,6 +2,7 @@ package worker
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -22,7 +23,7 @@ func Run(
 		return err
 	}
 	if request.Operation == "purge" && !truthy(getenv("LINKOUTS_ENABLE_DESTRUCTIVE_JOBS")) {
-		return fmt.Errorf("purge is disabled; set LINKOUTS_ENABLE_DESTRUCTIVE_JOBS=1 explicitly")
+		return errors.New("purge is disabled; set LINKOUTS_ENABLE_DESTRUCTIVE_JOBS=1 explicitly")
 	}
 	settings, err := config.Load(getenv)
 	if err != nil {

@@ -5,7 +5,7 @@
 package version
 
 import (
-	"fmt"
+	"errors"
 	"strconv"
 	"strings"
 )
@@ -37,7 +37,7 @@ type Key struct {
 // unambiguous — and splitting on the last hyphen alone would break on "1.0.0-rc1".
 func Parse(key string) (Key, error) {
 	if key == "" {
-		return Key{}, fmt.Errorf("empty version key")
+		return Key{}, errors.New("empty version key")
 	}
 	k := Key{Raw: key}
 	cut := -1

@@ -55,6 +55,6 @@ Component details live in each project README and the Linkouts operating guides.
 
 Python records are Pydantic `BaseModel` classes. Importing `dataclasses` or `pydantic.dataclasses` fails `make no-dataclass-check`, the pre-push hook, and CI, because a second record dialect would skip validation and serialize differently from every other model. Use `ConfigDict(frozen=True)` for value objects and `extra="forbid"` for configuration so a typo fails instead of being ignored.
 
-Python uses Ruff with a 100-character line length. Go uses the module's formatters and linters. Phoenix uses `mix format` and strict Credo. Documentation uses Prettier, typed Starlight content, and generated-link checks. User-facing text is ASCII.
+Python uses Ruff with the `PERF` family and a 100-character line length. Go enables `fatcontext`, `perfsprint`, and `prealloc` alongside the module's standard linters and formatters. Standalone JS/TS uses Oxlint correctness and performance rules; Astro files still require `astro check`. Nix uses statix and nixfmt-tree. Phoenix uses `mix format` and strict Credo. Documentation uses Prettier, typed Starlight content, and generated-link checks. User-facing text is ASCII.
 
 Use conventional commits such as `feat:`, `fix:`, `docs:`, `test:`, and `chore:`. See the repository `CONTRIBUTING.md`, `SECURITY.md`, and issue templates for the complete contribution and reporting process.

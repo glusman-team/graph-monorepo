@@ -26,21 +26,18 @@
 
   outputs =
     inputs:
-    inputs.flake-parts.lib.mkFlake { inherit inputs; } (
-      { ... }:
-      {
-        systems = [ "x86_64-linux" ];
-        perSystem =
-          { pkgs, ... }:
-          {
-            imports = [
-              ./nix/modules/devshell.nix
-              ./nix/modules/dagster.nix
-            ];
-            formatter = pkgs.nixfmt-tree;
-            # cheap eval-time check so `nix flake check` has something to assert
-            checks.flake = pkgs.runCommand "graph-monorepo-flake-check" { } "touch $out";
-          };
-      }
-    );
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } (_: {
+      systems = [ "x86_64-linux" ];
+      perSystem =
+        { pkgs, ... }:
+        {
+          imports = [
+            ./nix/modules/devshell.nix
+            ./nix/modules/dagster.nix
+          ];
+          formatter = pkgs.nixfmt-tree;
+          # cheap eval-time check so `nix flake check` has something to assert
+          checks.flake = pkgs.runCommand "graph-monorepo-flake-check" { } "touch $out";
+        };
+    });
 }

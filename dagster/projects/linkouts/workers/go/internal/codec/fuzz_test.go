@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"strconv"
 	"testing"
 )
 
@@ -187,7 +188,7 @@ func randomValue(rng *rand.Rand, depth int) any {
 		}
 		return obj
 	case n == 2:
-		return json.Number(fmt.Sprint(rng.Intn(1000)))
+		return json.Number(strconv.Itoa(rng.Intn(1000)))
 	case n == 3:
 		// A decimal, because KGX carries floats and their text must survive verbatim.
 		return json.Number(fmt.Sprintf("%d.%d", rng.Intn(100), rng.Intn(10)))
@@ -217,7 +218,7 @@ func mutateDoc(rng *rand.Rand, base Doc, b1, b2 byte) Doc {
 	case 3:
 		out[key+"_new"] = randomValue(rng, 0)
 	default:
-		out[key] = json.Number(fmt.Sprint(int(b2)))
+		out[key] = json.Number(strconv.Itoa(int(b2)))
 	}
 	if len(out) == 0 {
 		out["id"] = "fallback"
