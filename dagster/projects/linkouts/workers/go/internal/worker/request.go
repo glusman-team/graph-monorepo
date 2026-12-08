@@ -1,13 +1,14 @@
 package worker
 
 import (
+	"errors"
 	"fmt"
 	"strings"
 )
 
 func ParseRequest(extras map[string]any) (Request, error) {
 	if len(extras) == 0 {
-		return Request{}, fmt.Errorf("no pipes extras: operation and config_json are required")
+		return Request{}, errors.New("no pipes extras: operation and config_json are required")
 	}
 	for key := range extras {
 		if key != "operation" && key != "config_json" {
@@ -16,11 +17,11 @@ func ParseRequest(extras map[string]any) (Request, error) {
 	}
 	operation, ok := extras["operation"].(string)
 	if !ok || operation == "" {
-		return Request{}, fmt.Errorf("extras.operation is required")
+		return Request{}, errors.New("extras.operation is required")
 	}
 	raw, ok := extras["config_json"].(string)
 	if !ok || raw == "" {
-		return Request{}, fmt.Errorf("extras.config_json is required")
+		return Request{}, errors.New("extras.config_json is required")
 	}
 	var config any
 	var expected string
@@ -87,95 +88,95 @@ func (r Request) Validate() error {
 	switch cfg := r.Config.(type) {
 	case *StageConfig:
 		if cfg.Key == "" || cfg.NodesPath == "" || cfg.EdgesPath == "" || cfg.Workdir == "" {
-			return fmt.Errorf("key, nodes_path, edges_path, and workdir are required")
+			return errors.New("key, nodes_path, edges_path, and workdir are required")
 		}
 		if cfg.ZstdLevel < 0 || cfg.ZstdLevel > 22 {
-			return fmt.Errorf("zstd_level must be between 0 and 22")
+			return errors.New("zstd_level must be between 0 and 22")
 		}
 		if cfg.SampleSize < 0 || cfg.Concurrency <= 0 || cfg.Threads < 0 {
-			return fmt.Errorf("sample_size and threads must be non-negative; concurrency must be positive")
+			return errors.New("sample_size and threads must be non-negative; concurrency must be positive")
 		}
 		if cfg.Engine != "chdb" && cfg.Engine != "fake" {
-			return fmt.Errorf("engine must be chdb or fake")
+			return errors.New("engine must be chdb or fake")
 		}
 		if cfg.SampleFullRelease && cfg.IDsPath == "" {
-			return fmt.Errorf("sample_full_release requires ids_path")
+			return errors.New("sample_full_release requires ids_path")
 		}
 	case *LoadConfig:
 		if cfg.Key == "" || cfg.NodesPath == "" || cfg.EdgesPath == "" || cfg.ReportPath == "" {
-			return fmt.Errorf("key, nodes_path, edges_path, and report_path are required")
+			return errors.New("key, nodes_path, edges_path, and report_path are required")
 		}
 		if err := validateStore(cfg.Store); err != nil {
 			return err
 		}
 		if cfg.Store == "mem://" {
-			return fmt.Errorf("a direct load target must survive the worker process")
+			return errors.New("a direct load target must survive the worker process")
 		}
 		if cfg.ZstdLevel < 0 || cfg.ZstdLevel > 22 {
-			return fmt.Errorf("zstd_level must be between 0 and 22")
+			return errors.New("zstd_level must be between 0 and 22")
 		}
 		if cfg.SampleSize <= 0 || cfg.Concurrency <= 0 || cfg.Threads < 0 {
-			return fmt.Errorf("sample_size and concurrency must be positive; threads must be non-negative")
+			return errors.New("sample_size and concurrency must be positive; threads must be non-negative")
 		}
 		if cfg.Engine != "chdb" && cfg.Engine != "fake" {
-			return fmt.Errorf("engine must be chdb or fake")
+			return errors.New("engine must be chdb or fake")
 		}
 	case *PushConfig:
 		if cfg.ManifestPath == "" || cfg.ReportPath == "" {
-			return fmt.Errorf("manifest_path and report_path are required")
+			return errors.New("manifest_path and report_path are required")
 		}
 		if err := validateStore(cfg.TargetStore); err != nil {
 			return err
 		}
 		if cfg.TargetStore == "mem://" {
-			return fmt.Errorf("a publication target must survive the worker process")
+			return errors.New("a publication target must survive the worker process")
 		}
 		if cfg.Concurrency <= 0 {
-			return fmt.Errorf("concurrency must be positive")
+			return errors.New("concurrency must be positive")
 		}
 	case *TrainDictConfig:
 		if cfg.NodesPath == "" || cfg.EdgesPath == "" || cfg.OutputPath == "" || cfg.ReportPath == "" {
-			return fmt.Errorf("nodes_path, edges_path, output_path, and report_path are required")
+			return errors.New("nodes_path, edges_path, output_path, and report_path are required")
 		}
 		if cfg.Samples <= 0 || cfg.Threads < 0 {
-			return fmt.Errorf("samples must be positive and threads non-negative")
+			return errors.New("samples must be positive and threads non-negative")
 		}
 		if cfg.Engine != "chdb" && cfg.Engine != "fake" {
-			return fmt.Errorf("engine must be chdb or fake")
+			return errors.New("engine must be chdb or fake")
 		}
 	case *StatusConfig:
 		if cfg.OutputPath == "" {
-			return fmt.Errorf("output_path is required")
+			return errors.New("output_path is required")
 		}
 		return validateStore(cfg.Store)
 	case *ProbeConfig:
 		if cfg.OutputPath == "" || cfg.Count <= 0 {
-			return fmt.Errorf("output_path is required and count must be positive")
+			return errors.New("output_path is required and count must be positive")
 		}
 		if cfg.MaxMeanRU != nil && *cfg.MaxMeanRU <= 0 || cfg.MaxWorstRU != nil && *cfg.MaxWorstRU <= 0 {
-			return fmt.Errorf("RU thresholds must be positive")
+			return errors.New("RU thresholds must be positive")
 		}
 		return validateStore(cfg.Store)
 	case *GetConfig:
 		if cfg.EdgeID == "" || cfg.OutputPath == "" {
-			return fmt.Errorf("edge_id and output_path are required")
+			return errors.New("edge_id and output_path are required")
 		}
 		if cfg.Raw && cfg.ListVersions {
-			return fmt.Errorf("raw and list_versions are mutually exclusive")
+			return errors.New("raw and list_versions are mutually exclusive")
 		}
 		return validateStore(cfg.Store)
 	case *RigConfig:
 		if cfg.EdgesPath == "" || cfg.OutputPath == "" || cfg.Limit < 0 {
-			return fmt.Errorf("edges_path and output_path are required; limit must be non-negative")
+			return errors.New("edges_path and output_path are required; limit must be non-negative")
 		}
 	case *InitConfig:
 		if cfg.OutputPath == "" {
-			return fmt.Errorf("output_path is required")
+			return errors.New("output_path is required")
 		}
 		return validateStore(cfg.Store)
 	case *PurgeConfig:
 		if cfg.OutputPath == "" {
-			return fmt.Errorf("output_path is required")
+			return errors.New("output_path is required")
 		}
 		if err := validateStore(cfg.Store); err != nil {
 			return err
@@ -183,11 +184,11 @@ func (r Request) Validate() error {
 		switch cfg.Scope {
 		case "kg":
 			if cfg.KG == "" || cfg.Key != "" {
-				return fmt.Errorf("scope=kg requires kg and forbids key")
+				return errors.New("scope=kg requires kg and forbids key")
 			}
 		case "release":
 			if cfg.Key == "" || cfg.KG != "" {
-				return fmt.Errorf("scope=release requires key and forbids kg")
+				return errors.New("scope=release requires key and forbids kg")
 			}
 		case "all", "container":
 			if cfg.KG != "" || cfg.Key != "" {
@@ -197,10 +198,10 @@ func (r Request) Validate() error {
 			return fmt.Errorf("unknown purge scope %q", cfg.Scope)
 		}
 		if cfg.Scope == "container" && cfg.DryRun {
-			return fmt.Errorf("container deletion has no dry-run preview")
+			return errors.New("container deletion has no dry-run preview")
 		}
 		if !cfg.DryRun && cfg.Confirmation == "" {
-			return fmt.Errorf("a destructive run requires exact target confirmation")
+			return errors.New("a destructive run requires exact target confirmation")
 		}
 	default:
 		return fmt.Errorf("unknown config type %T", r.Config)

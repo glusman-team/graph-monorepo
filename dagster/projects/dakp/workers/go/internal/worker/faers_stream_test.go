@@ -43,7 +43,7 @@ func streamFixtureRuns(t *testing.T, dir string) ([]string, []faers.DedupAuditRo
 	sort.Slice(quarters, func(i, j int) bool { return quarters[i] > quarters[j] }) // most-recent-first
 
 	deduper := faers.NewDeduper()
-	var runs []string
+	runs := make([]string, 0, len(quarters))
 	var audit []faers.DedupAuditRow
 	totalKept := 0
 	for _, q := range quarters {
@@ -263,7 +263,7 @@ func TestExtractFAERSZipStreamingParity(t *testing.T) {
 
 	// Pack the fixtures into one zip per quarter (members nested under ASCII/, the real shape).
 	zipDir := t.TempDir()
-	var zipRefs []ArtifactRef
+	zipRefs := make([]ArtifactRef, 0, 2)
 	for _, q := range []string{"24Q3", "24Q2"} {
 		zipPath := filepath.Join(zipDir, fmt.Sprintf("faers_ascii_%s.zip", q))
 		f, err := os.Create(zipPath)

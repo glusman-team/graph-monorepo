@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 
 	"github.com/chdb-io/chdb-go/v2/chdb"
@@ -174,7 +175,7 @@ func buildJoinSQL(q Query) (string, error) {
 	}
 	sql := strings.ReplaceAll(joinSQL, "{nodes}", sqlQuote(nodes))
 	sql = strings.ReplaceAll(sql, "{edges}", sqlQuote(edges))
-	return strings.ReplaceAll(sql, "{threads}", fmt.Sprint(q.threads())), nil
+	return strings.ReplaceAll(sql, "{threads}", strconv.Itoa(q.threads())), nil
 }
 
 // absPath resolves and checks existence. chdb's file() resolves relative paths against the

@@ -226,7 +226,7 @@ func sriOfBytes(content []byte) string {
 
 func TestHashFilesWithSRIBounded(t *testing.T) {
 	dir := t.TempDir()
-	var paths []string
+	paths := make([]string, 0, 5)
 	want := map[string][2]string{}
 	for _, name := range []string{"a.txt", "b.txt", "c.txt", "d.txt"} {
 		p := filepath.Join(dir, name)

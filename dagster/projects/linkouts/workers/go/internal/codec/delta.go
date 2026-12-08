@@ -1,6 +1,7 @@
 package codec
 
 import (
+	"errors"
 	"fmt"
 	"sort"
 )
@@ -154,7 +155,7 @@ func Diff(baseVersion string, base, next Doc) (Entry, error) {
 		return full, nil
 	}
 	if baseVersion == "" {
-		return Entry{}, fmt.Errorf("diffing against a base document requires its version key")
+		return Entry{}, errors.New("diffing against a base document requires its version key")
 	}
 	patch, err := diffPatch(baseVersion, base, next)
 	if err != nil {
@@ -250,7 +251,7 @@ func Apply(base Doc, e Entry) (Doc, error) {
 	if e.IsFull() {
 		out, ok := Clone(e.Full).(Doc)
 		if !ok {
-			return nil, fmt.Errorf("full payload did not clone to an object")
+			return nil, errors.New("full payload did not clone to an object")
 		}
 		return out, nil
 	}
@@ -259,7 +260,7 @@ func Apply(base Doc, e Entry) (Doc, error) {
 	}
 	out, ok := Clone(base).(Doc)
 	if !ok {
-		return nil, fmt.Errorf("base document did not clone to an object")
+		return nil, errors.New("base document did not clone to an object")
 	}
 	for _, k := range e.Del {
 		delete(out, k)

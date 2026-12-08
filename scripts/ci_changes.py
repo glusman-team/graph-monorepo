@@ -22,6 +22,7 @@ SHARED_TOOLING = {
     ".envrc",
     ".envrc.example",
     ".golangci.yml",
+    ".oxlintrc.json",
     "Makefile",
     "flake.lock",
     "flake.nix",
@@ -29,6 +30,8 @@ SHARED_TOOLING = {
     "package-lock.json",
     "package.json",
     "prek.toml",
+    "ruff.toml",
+    "statix.toml",
 }
 
 

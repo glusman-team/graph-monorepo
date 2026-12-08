@@ -21,6 +21,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"strings"
@@ -68,7 +69,7 @@ func main() {
 // accept both int and float64.
 func parseArgs(extras map[string]any) (extractArgs, error) {
 	if extras == nil {
-		return extractArgs{}, fmt.Errorf("no pipes extras: stage/input_refs/output_refs/workdir are required")
+		return extractArgs{}, errors.New("no pipes extras: stage/input_refs/output_refs/workdir are required")
 	}
 	cfg, err := configFromExtras(extras)
 	if err != nil {
@@ -77,16 +78,16 @@ func parseArgs(extras map[string]any) (extractArgs, error) {
 	args := extractArgs{Config: cfg}
 	var ok bool
 	if args.Stage, ok = extras["stage"].(string); !ok || args.Stage == "" {
-		return extractArgs{}, fmt.Errorf("extras.stage is required (dailymed|faers|faers_parse|faers_merge|drugsfda)")
+		return extractArgs{}, errors.New("extras.stage is required (dailymed|faers|faers_parse|faers_merge|drugsfda)")
 	}
 	if worker.ExtractFor(args.Stage) == nil {
 		return extractArgs{}, fmt.Errorf("extras.stage %q is not one of dailymed|faers|faers_parse|faers_merge|drugsfda", args.Stage)
 	}
 	if args.InputRefs, ok = extras["input_refs"].(string); !ok || args.InputRefs == "" {
-		return extractArgs{}, fmt.Errorf("extras.input_refs (path to input refs JSON) is required")
+		return extractArgs{}, errors.New("extras.input_refs (path to input refs JSON) is required")
 	}
 	if args.OutputRefs, ok = extras["output_refs"].(string); !ok || args.OutputRefs == "" {
-		return extractArgs{}, fmt.Errorf("extras.output_refs (path to write output refs JSON) is required")
+		return extractArgs{}, errors.New("extras.output_refs (path to write output refs JSON) is required")
 	}
 	return args, nil
 }
@@ -122,7 +123,7 @@ func configFromExtras(extras map[string]any) (worker.Config, error) {
 	cfg.ReleaseLimit = firstNonZeroInt(cfg.ReleaseLimit, intValue(extras["release_limit"]))
 	cfg.MemoryBudgetGB = firstNonZeroInt(cfg.MemoryBudgetGB, intValue(extras["memory_budget_gb"]))
 	if cfg.Workdir == "" {
-		return cfg, fmt.Errorf("workdir is required (extras.workdir or extras.config.workdir)")
+		return cfg, errors.New("workdir is required (extras.workdir or extras.config.workdir)")
 	}
 	return cfg, nil
 }

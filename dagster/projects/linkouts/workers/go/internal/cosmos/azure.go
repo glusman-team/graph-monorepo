@@ -417,7 +417,7 @@ func decodeDoc(raw []byte) (Doc, error) {
 		return Doc{}, fmt.Errorf("decode stored document: %w", err)
 	}
 	if payload.ID == "" || payload.Blob == "" {
-		return Doc{}, fmt.Errorf("stored document is missing id or b")
+		return Doc{}, errors.New("stored document is missing id or b")
 	}
 	return Doc{ID: payload.ID, Blob: payload.Blob, DictID: payload.DictID, KG: payload.KG}, nil
 }

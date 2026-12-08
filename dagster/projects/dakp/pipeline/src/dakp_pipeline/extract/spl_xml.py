@@ -380,17 +380,14 @@ def _parse_mock_document(elem: ET.Element) -> DocumentRecord:
         code = _attr(ap, "code")
         approvals.append(ApprovalRecord(approval_id=code, code=code, type=_attr(ap, "type")))
 
-    ingredients: list[IngredientRecord] = []
-    for ing in _direct_children(elem, "activeIngredient"):
-        ingredients.append(
-            IngredientRecord(name=_attr(ing, "name"), unii=_unii(_attr(ing, "unii")), role="active")
-        )
-    for ing in _direct_children(elem, "inactiveIngredient"):
-        ingredients.append(
-            IngredientRecord(
-                name=_attr(ing, "name"), unii=_unii(_attr(ing, "unii")), role="inactive"
-            )
-        )
+    ingredients = [
+        IngredientRecord(name=_attr(ing, "name"), unii=_unii(_attr(ing, "unii")), role="active")
+        for ing in _direct_children(elem, "activeIngredient")
+    ]
+    ingredients.extend(
+        IngredientRecord(name=_attr(ing, "name"), unii=_unii(_attr(ing, "unii")), role="inactive")
+        for ing in _direct_children(elem, "inactiveIngredient")
+    )
 
     products = _mock_products(elem)
 

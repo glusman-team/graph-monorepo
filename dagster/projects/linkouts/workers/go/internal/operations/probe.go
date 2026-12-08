@@ -41,7 +41,7 @@ func (r ProbeReport) ValidateIntegrity() error {
 		return fmt.Errorf("pool index references %d missing pool documents", r.MissingPools)
 	}
 	if r.TotalRU < 0 || r.MeanRU < 0 || r.WorstRU < 0 {
-		return fmt.Errorf("read-path probe produced a negative RU charge")
+		return errors.New("read-path probe produced a negative RU charge")
 	}
 	return nil
 }
@@ -53,7 +53,7 @@ func Probe(
 	opts ProbeOptions,
 ) (ProbeReport, error) {
 	if opts.Count <= 0 {
-		return ProbeReport{}, fmt.Errorf("probe count must be positive")
+		return ProbeReport{}, errors.New("probe count must be positive")
 	}
 	if opts.Budget == nil {
 		opts.Budget = ratelimit.NewUnlimited()
@@ -63,7 +63,7 @@ func Probe(
 		return ProbeReport{}, err
 	}
 	if len(ids) == 0 {
-		return ProbeReport{}, fmt.Errorf("no ids to probe: load a release before probing")
+		return ProbeReport{}, errors.New("no ids to probe: load a release before probing")
 	}
 	report := ProbeReport{Store: store.Name(), Count: len(ids), MissingPools: missing}
 	start := time.Now()

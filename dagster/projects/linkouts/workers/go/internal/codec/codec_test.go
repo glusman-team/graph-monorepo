@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -288,11 +289,11 @@ func TestBlobEncodeDecodeWithDict(t *testing.T) {
 	samples := make([][]byte, 0, 64)
 	for i := range 64 {
 		samples = append(samples, []byte(`{"schema":"edgelinkouts.blob/1","versions":{"1.11.2":{"id":"aaaaaaaa-0000-0000-0000-`+
-			fmt.Sprintf("%012d", i)+`","subject":"CHEMBL.COMPOUND:CHEMBL`+fmt.Sprint(1000+i)+
-			`","object":"MONDO:000`+fmt.Sprint(4000+i)+`","predicate":"biolink:contraindicated_for",`+
-			`"category":["biolink:Association"],"subject_name":"compound `+fmt.Sprint(i)+
-			`","object_name":"disease `+fmt.Sprint(i)+`","knowledge_level":"prediction",`+
-			`"publications":["PMID:`+fmt.Sprint(20000000+i)+`","PMID:`+fmt.Sprint(30000000+i)+`"]}}}`))
+			fmt.Sprintf("%012d", i)+`","subject":"CHEMBL.COMPOUND:CHEMBL`+strconv.Itoa(1000+i)+
+			`","object":"MONDO:000`+strconv.Itoa(4000+i)+`","predicate":"biolink:contraindicated_for",`+
+			`"category":["biolink:Association"],"subject_name":"compound `+strconv.Itoa(i)+
+			`","object_name":"disease `+strconv.Itoa(i)+`","knowledge_level":"prediction",`+
+			`"publications":["PMID:`+strconv.Itoa(20000000+i)+`","PMID:`+strconv.Itoa(30000000+i)+`"]}}}`))
 	}
 	dict, err := BuildDict(samples, DefaultDictID)
 	if err != nil {

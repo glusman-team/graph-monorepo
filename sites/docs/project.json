@@ -46,12 +46,13 @@
       "inputs": [
         "{projectRoot}/**/*",
         "{workspaceRoot}/package.json",
-        "{workspaceRoot}/package-lock.json"
+        "{workspaceRoot}/package-lock.json",
+        "{workspaceRoot}/.oxlintrc.json"
       ],
       "outputs": [],
       "options": {
         "cwd": "sites/docs",
-        "command": "npm run check && npm run format:check"
+        "command": "npm run check && npm run format:check && npm --prefix ../.. run lint:js:docs"
       }
     }
   }

@@ -53,6 +53,15 @@ language = "python"
 repo = "local"
 
 [[repos.hooks]]
+id = "oxlint"
+name = "Oxlint correctness and performance"
+entry = "npm run lint:js"
+language = "system"
+files = '''\.(js|mjs|cjs|ts|tsx)$|(^|/)\.oxlintrc\.json$|^package(-lock)?\.json$'''
+pass_filenames = false
+stages = ["pre-push"]
+
+[[repos.hooks]]
 id = "go-module-format"
 name = "golangci-lint fmt (changed modules)"
 entry = "scripts/run-go-format.sh"
@@ -86,6 +95,15 @@ entry = "treefmt"
 language = "system"
 types = ["nix"]
 stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "statix"
+name = "statix Nix anti-patterns"
+entry = "statix check ."
+language = "system"
+files = '''\.nix$|(^|/)statix\.toml$'''
+pass_filenames = false
+stages = ["pre-push"]
 
 [[repos.hooks]]
 id = "check-locks"

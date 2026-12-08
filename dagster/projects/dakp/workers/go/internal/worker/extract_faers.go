@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"bufio"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -77,7 +78,7 @@ func MergeFAERSQuarters(ctx context.Context, cfg Config, inputs []ArtifactRef) (
 		}
 	}
 	if len(quarters) == 0 || len(sources) == 0 {
-		return nil, fmt.Errorf("FAERS merge requires quarter shards and acquisition refs")
+		return nil, errors.New("FAERS merge requires quarter shards and acquisition refs")
 	}
 	store := Store{Workdir: cfg.Workdir}
 	ids := upstreamInputIDs(inputs)
