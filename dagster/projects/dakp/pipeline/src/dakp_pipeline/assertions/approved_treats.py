@@ -202,6 +202,18 @@ _SMPC_KEY_PREFIX = "smpc:"
 _NEGATION_CUES = re.compile(
     r"\b(?:not indicated|not recommended|not approved|not been established)\b", re.IGNORECASE
 )
+_DIAGNOSTIC_CUES = re.compile(
+    r"\bdiagnostic\s+(?:imaging|evaluation|testing|use)\b|"
+    r"\b(?:imaging|detection|screening|testing)\s+(?:of|for)\b|"
+    r"\bfor\s+(?:the\s+)?(?:diagnosis|diagnostic|imaging|detection|screening|testing)\b",
+    re.IGNORECASE,
+)
+
+
+def _is_non_indication_sentence(sentence: str) -> bool:
+    """Whether a sentence disclaims treatment or describes diagnosis rather than therapy."""
+    return bool(_NEGATION_CUES.search(sentence) or _DIAGNOSTIC_CUES.search(sentence))
+
 
 #: Sentence/bullet boundaries inside an SPL section: blank-or-single newlines separate the
 #: section's bulleted lines; sentence-final punctuation followed by whitespace separates prose
@@ -353,6 +365,8 @@ def _indication_observations(
                     if preparations is not None
                     else None
                 )
+                if _is_non_indication_sentence(sentence):
+                    continue
                 if not _section_mentions_condition(
                     sentence,
                     candidate,
@@ -448,7 +462,7 @@ def _positive_context_text(section_text: str) -> str:
     kept = [
         chunk
         for chunk in _SENTENCE_BOUNDARY.split(section_text or "")
-        if chunk.strip() and not _NEGATION_CUES.search(chunk)
+        if chunk.strip() and not _is_non_indication_sentence(chunk)
     ]
     return " ".join(kept)
 
@@ -1107,8 +1121,8 @@ def build_epar_treats_rows(
         medicine_url = str(rec.get("medicine_url") or "").strip()
         row_mentions = list(mined.get((_ema_row_key(rec, index), "indication"), []))
         for start, _end, sentence in _sentence_spans(text):
-            if _NEGATION_CUES.search(sentence):
-                continue  # the EPAR text disclaims this sentence's conditions
+            if _is_non_indication_sentence(sentence):
+                continue  # the EPAR text disclaims treatment or describes diagnosis
             sentence_mentions = [
                 m for m in row_mentions if m.start < start + len(sentence) and start < m.end
             ]
@@ -1256,8 +1270,8 @@ def build_smpc_treats_rows(
             continue
         row_mentions = list(mined.get((f"{_SMPC_KEY_PREFIX}{index}", "indication"), []))
         for start, _end, sentence in _sentence_spans(text):
-            if _NEGATION_CUES.search(sentence):
-                continue  # the SmPC text disclaims this sentence's conditions
+            if _is_non_indication_sentence(sentence):
+                continue  # the SmPC text disclaims treatment or describes diagnosis
             sentence_mentions = [
                 m for m in row_mentions if m.start < start + len(sentence) and start < m.end
             ]
