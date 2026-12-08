@@ -118,7 +118,9 @@ from dakp_pipeline.assertions import (
     INFORES_EPAR,
     INFORES_FAERS,
     KL_ASSERTION,
+    is_auxiliary_aids,
     join_pipe,
+    mask_auxiliary_aids,
     match_diseases,
     object_mentions,
     row_for,
@@ -502,7 +504,7 @@ class _PreparationCache:
     ) -> _SectionPreparation:
         prepared = self._by_text.get(text)
         if prepared is None:
-            positive_text = _positive_context_text(text)
+            positive_text = mask_auxiliary_aids(_positive_context_text(text))
             prepared = _SectionPreparation(
                 normalized_text=normalize_text(positive_text),
                 dictionary_matches=tuple(match_diseases(positive_text, disease_map)),
@@ -939,7 +941,7 @@ def _section_mentions_condition(
     if not needle:
         return False
     if preparation is None:
-        positive_text = _positive_context_text(section_text)
+        positive_text = mask_auxiliary_aids(_positive_context_text(section_text))
         dictionary_matches = match_diseases(positive_text, disease_map)
         normalized_section = normalize_text(positive_text)
     else:
@@ -955,6 +957,8 @@ def _section_mentions_condition(
         return True
     for mention in object_mentions(mentions or []):
         mention_text = normalize_text(mention.text)
+        if is_auxiliary_aids(section_text, mention.start, mention.end):
+            continue
         if (
             mention_text
             and f" {mention_text} " in f" {normalized_section} "
@@ -1506,6 +1510,8 @@ def _dailymed_candidates(
             for mention in object_mentions(
                 (mentions or {}).get((set_id, _doc_key(doc_id, occurrence)), [])
             ):
+                if is_auxiliary_aids(text, mention.start, mention.end):
+                    continue
                 object_text = normalize_text(mention.text)
                 if not object_text or object_text in dictionary_texts:
                     continue
