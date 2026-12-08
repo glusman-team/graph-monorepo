@@ -12,6 +12,7 @@ from pathlib import Path
 
 import dagster as dg
 from dagster import AssetExecutionContext
+from dakp_pipeline.io.artifact_store import ArtifactStore
 from dakp_pipeline.ner.mention_cache import nercache_health as check_nercache_health
 from dakp_pipeline.paths import Workdir
 from dakp_pipeline.release.card import (
@@ -37,7 +38,7 @@ from dakp_pipeline.release.verify import ReleaseVerification, verify_release
 from dakp_dag import assets as core_assets
 from dakp_dag.assets import SOURCES, Source, _run_acquisition
 from dakp_dag.config import release_settings, run_config_for
-from dakp_dag.refsio import load_refs
+from dakp_dag.refsio import load_refs, protected_artifact_ids
 
 SOURCE_LABELS = {
     "dailymed": "DailyMed",
@@ -73,15 +74,91 @@ def release_preflight(context: AssetExecutionContext) -> None:
             "git_sha": report.git_sha,
             "hf_user": report.hf_user,
             "checks": dg.MetadataValue.json(report.checks),
+            "warnings": report.warnings,
+            "storage_bytes": dg.MetadataValue.json(report.storage_bytes),
         }
     )
+
+
+@dg.asset(
+    group_name="dakp_release",
+    deps=[release_preflight],
+    tags={"dakp/release": "check"},
+)
+def store_retention(context: AssetExecutionContext) -> None:
+    """Report reclaimable CAS storage; apply only under explicit maintenance authorization."""
+    config = run_config_for(context)
+    report = ArtifactStore(Workdir(root=config.workdir)).prune(
+        older_than_days=release_settings().retention_days,
+        protected_ids=protected_artifact_ids(config),
+        dry_run=True,
+    )
+    context.add_output_metadata(
+        {
+            "mode": "dry_run_only",
+            "candidate_count": report.candidate_count,
+            "candidate_gib": report.candidate_bytes / (1 << 30),
+            "apply": "Run dakp_prune_store only after stopping every user of DAKP_WORKDIR.",
+        }
+    )
+
+
+class PruneStoreConfig(dg.Config):
+    apply: bool = False
+    maintenance_confirmed: bool = False
+
+
+def _other_active_run_ids(context: AssetExecutionContext) -> list[str]:
+    statuses = [
+        dg.DagsterRunStatus.QUEUED,
+        dg.DagsterRunStatus.STARTING,
+        dg.DagsterRunStatus.STARTED,
+        dg.DagsterRunStatus.CANCELING,
+    ]
+    records = context.instance.get_run_records(filters=dg.RunsFilter(statuses=statuses))
+    return [
+        record.dagster_run.run_id
+        for record in records
+        if record.dagster_run.run_id != context.run.run_id
+    ]
+
+
+@dg.asset(group_name="dakp_release", tags={"dakp/release": "maintenance"})
+def prune_store(context: AssetExecutionContext, config: PruneStoreConfig) -> None:
+    """Preview CAS reclamation, or apply only in an explicitly confirmed idle window."""
+    if config.apply and not config.maintenance_confirmed:
+        raise ValueError("CAS prune apply requires maintenance_confirmed=true")
+    if config.apply and (active := _other_active_run_ids(context)):
+        raise RuntimeError(f"Refusing to prune during active Dagster runs: {active}")
+    run_config = run_config_for(context)
+    report = ArtifactStore(Workdir(root=run_config.workdir)).prune(
+        older_than_days=release_settings().retention_days,
+        protected_ids=protected_artifact_ids(run_config),
+        dry_run=not config.apply,
+    )
+    context.add_output_metadata(
+        {
+            "mode": "apply" if config.apply else "dry_run",
+            "candidate_count": report.candidate_count,
+            "candidate_gib": report.candidate_bytes / (1 << 30),
+            "deleted_count": report.deleted_count,
+            "deleted_gib": report.deleted_bytes / (1 << 30),
+        }
+    )
+
+
+dakp_prune_store = dg.define_asset_job(
+    name="dakp_prune_store",
+    selection=[prune_store],
+    tags={"dakp/release": "maintenance"},
+)
 
 
 def _release_acquire_asset(source: Source) -> dg.AssetsDefinition:
     @dg.asset(
         name=f"release_acquire_{source.key}",
         group_name="dakp_release",
-        deps=[release_preflight],
+        deps=[store_retention],
         tags={"dakp/stage": f"acquire_{source.key}", "dakp/release": "check"},
     )
     def _asset(context: AssetExecutionContext) -> dg.MaterializeResult:
@@ -138,7 +215,7 @@ def source_delta(context: AssetExecutionContext) -> None:
         context.log.info("No upstream source artifacts changed; no build, version bump, or upload.")
 
 
-release_check_assets = [release_preflight, *release_acquisitions, source_delta]
+release_check_assets = [release_preflight, store_retention, *release_acquisitions, source_delta]
 
 dakp_release_check = dg.define_asset_job(
     name="dakp_release_check",
@@ -383,11 +460,13 @@ dakp_release_build = dg.define_asset_job(
 
 __all__ = [
     "SOURCE_LABELS",
+    "dakp_prune_store",
     "dakp_release_build",
     "dakp_release_check",
     "dataset_card",
     "gpu_release_check",
     "hf_publish",
+    "prune_store",
     "release_acquisitions",
     "release_check_assets",
     "release_output_assets",

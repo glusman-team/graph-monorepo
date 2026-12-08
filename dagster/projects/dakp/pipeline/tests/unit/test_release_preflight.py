@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -78,6 +79,46 @@ def test_preflight_success_checks_inputs_tokens_and_main(tmp_path: Path) -> None
     assert report.hf_user == "SkyeAv"
     assert report.failures == []
     assert report.checks["tracks_main"] == "HEAD=abc origin/main=abc"
+
+
+def test_preflight_reports_workdir_storage(tmp_path: Path) -> None:
+    config = _Config(tmp_path)
+    for name in ("raw/by-hash", "cache/ner", "interim", "tabular", "kgx"):
+        path = config.workdir / name
+        path.mkdir(parents=True)
+        (path / "one-byte").write_bytes(b"x")
+        (path / "sub").mkdir()
+        (path / "sub/three-bytes").write_bytes(b"xyz")
+    (tmp_path / "outside").write_bytes(b"not counted")
+    (config.workdir / "cache/ner/external").symlink_to(tmp_path / "outside")
+
+    report = _preflight(config, tmp_path, min_free_gb=1e-9)
+    assert report.storage_bytes == {
+        "raw/by-hash": 4,
+        "cache/ner": 4,
+        "interim": 4,
+        "tabular": 4,
+        "kgx": 4,
+    }
+    assert report.warnings == []
+
+
+def test_preflight_warns_before_capacity_failure(tmp_path: Path, monkeypatch) -> None:
+    config = _Config(tmp_path)
+    usage = shutil.disk_usage(tmp_path)
+    free_gb = 5.0
+    monkeypatch.setattr(
+        shutil,
+        "disk_usage",
+        lambda path: shutil._ntuple_diskusage(
+            total=usage.total,
+            used=usage.used,
+            free=int(free_gb * (1 << 30)),
+        ),
+    )
+    report = _preflight(config, tmp_path, min_free_gb=3.0)
+    assert len(report.warnings) == 2
+    assert all("5.0 GiB free" in warning for warning in report.warnings)
 
 
 def test_preflight_aggregates_failures_without_leaking_tokens(tmp_path: Path) -> None:
