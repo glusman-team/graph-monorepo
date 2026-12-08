@@ -14,6 +14,7 @@ import polars as pl
 from loguru import logger
 
 from dakp_pipeline.assertions.approved_treats import (
+    _dailymed_candidates,
     _faers_candidates,
     _object_attrs,
     _subject_for_sets,
@@ -227,6 +228,29 @@ def test_second_nda_backfills_subject_curie_for_shared_key(
 
 
 # --- DailyMed fallback: un-approved set (178) + duplicate pair (184) ------------
+
+
+def test_auxiliary_aids_is_not_a_dailymed_disease_candidate() -> None:
+    """Issue #80: 'aids in prevention' is a verb in either case; AIDS stays a disease."""
+    disease_map = {"aids": {"curie": "MONDO:AIDS", "name": "AIDS", "category": "Disease"}}
+    auxiliary = DailyMedEvidence(
+        approval_sets={"NDA1": {"SET-A"}},
+        indication_docs={
+            "SET-A": [
+                ("DOC-A", "This product aids in the prevention of pregnancy."),
+                ("DOC-B", "AIDS IN THE PREVENTION OF DENTAL CAVITIES"),
+            ]
+        },
+    )
+    disease = DailyMedEvidence(
+        approval_sets={"NDA1": {"SET-A"}},
+        indication_docs={"SET-A": [("DOC-C", "For treatment of AIDS.")]},
+    )
+
+    assert list(_dailymed_candidates(auxiliary, disease_map, None)) == []
+    assert [
+        candidate["object_text"] for candidate in _dailymed_candidates(disease, disease_map, None)
+    ] == ["aids"]
 
 
 def test_dailymed_fallback_skips_set_with_no_approval(
