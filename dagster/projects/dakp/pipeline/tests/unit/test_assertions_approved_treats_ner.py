@@ -144,6 +144,42 @@ def test_sentence_and_candidate_helpers_abstain_on_empty_or_missing_text() -> No
     )
 
 
+def test_diagnostic_only_sentence_does_not_corroborate_a_faers_candidate() -> None:
+    """Issue #79: diagnostic imaging describes detection, not treatment of the imaged disease."""
+    ev = _supported_evidence("For diagnostic imaging of breast cancer.")
+    ner = DiseaseNER(gazetteer={"breast cancer": "disease"})
+
+    assert build_approved_treats_rows(_cases("breast cancer"), ev, _MAPPING, {}, ner=ner) == []
+
+
+def test_diagnostic_only_sentence_produces_no_qualified_observation() -> None:
+    """Issue #79: a qualifier on diagnostic wording must not survive on a treatment assertion."""
+    text = "For diagnostic imaging of breast cancer in women."
+    candidate = {"object_text": "breast cancer", "object_category": "Disease"}
+    qualifier_start = text.index("women")
+
+    assert (
+        _indication_observations(
+            DailyMedEvidence(indication_docs={"SET-A": [("DOC-A", text)]}),
+            ["SET-A"],
+            candidate,
+            {},
+            {
+                ("SET-A", "DOC-A"): [
+                    Mention(
+                        text="women",
+                        start=qualifier_start,
+                        end=qualifier_start + 5,
+                        type="BiologicalSex",
+                        score=0.9,
+                    )
+                ]
+            },
+        )
+        == []
+    )
+
+
 def test_candidate_fallback_preserves_original_offsets_and_qualifier_attachment() -> None:
     sentence = "Examplestatin is indicated for heart--   failure in women."
     candidate = {"object_text": "heart failure", "object_category": "Disease"}

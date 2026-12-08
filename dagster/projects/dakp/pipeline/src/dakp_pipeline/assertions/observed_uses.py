@@ -171,7 +171,10 @@ _NON_DISEASE_INDICATION_RE = re.compile(
     r"|product storage|product availab|product quality|product misuse|product origin unknown"
     r"|product (?:administ|prescrib|dispens)\w*|contraindicated product"
     r"|accidental exposure|exposure during pregnancy"
-    r"|\Aprophylaxis\Z|\Apremedication\Z|\Achemotherapy\Z|\Adrug therapy\Z|\Asupplementation therapy\Z",
+    r"|\Aprophylaxis\Z|\Apremedication\Z|\Achemotherapy\Z|\Adrug therapy\Z|\Asupplementation therapy\Z"
+    # Issue #79: procedures and measurements are not treatment conditions. Anchor each generic
+    # value so specific conditions containing the same words remain eligible.
+    r"|\Amagnetic resonance imaging\Z|\Amri\Z|\Asurgery\Z|\Ablood pressure\Z",
     re.IGNORECASE,
 )
 
