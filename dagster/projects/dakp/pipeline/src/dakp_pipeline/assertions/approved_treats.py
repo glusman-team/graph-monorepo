@@ -118,7 +118,9 @@ from dakp_pipeline.assertions import (
     INFORES_EPAR,
     INFORES_FAERS,
     KL_ASSERTION,
+    is_auxiliary_aids,
     join_pipe,
+    mask_auxiliary_aids,
     match_diseases,
     object_mentions,
     row_for,
@@ -202,6 +204,29 @@ _SMPC_KEY_PREFIX = "smpc:"
 _NEGATION_CUES = re.compile(
     r"\b(?:not indicated|not recommended|not approved|not been established)\b", re.IGNORECASE
 )
+_DIAGNOSTIC_CUES = re.compile(
+    r"\bdiagnostic\s+(?:imaging|evaluation|testing|use)\b|"
+    r"\b(?:imaging|detection|screening|testing)\s+(?:of|for)\b|"
+    r"\bfor\s+(?:the\s+)?(?:diagnosis|diagnostic|imaging|detection|screening|testing)\b",
+    re.IGNORECASE,
+)
+
+
+_COMPARATIVE_RESPONSE = re.compile(
+    r"\b(?:effects?|responses?|efficacy)\b[^.!?;]*"
+    r"\b(?:greater|less|higher|lower|stronger|weaker)\s+in\b[^.!?;]*\bthan\s+in\b",
+    re.IGNORECASE,
+)
+
+
+def _is_non_indication_sentence(sentence: str) -> bool:
+    """Exclude disclaimers, diagnosis, and comparative response from indication support."""
+    return bool(
+        _NEGATION_CUES.search(sentence)
+        or _DIAGNOSTIC_CUES.search(sentence)
+        or _COMPARATIVE_RESPONSE.search(sentence)
+    )
+
 
 #: Sentence/bullet boundaries inside an SPL section: blank-or-single newlines separate the
 #: section's bulleted lines; sentence-final punctuation followed by whitespace separates prose
@@ -353,6 +378,8 @@ def _indication_observations(
                     if preparations is not None
                     else None
                 )
+                if _is_non_indication_sentence(sentence):
+                    continue
                 if not _section_mentions_condition(
                     sentence,
                     candidate,
@@ -448,7 +475,7 @@ def _positive_context_text(section_text: str) -> str:
     kept = [
         chunk
         for chunk in _SENTENCE_BOUNDARY.split(section_text or "")
-        if chunk.strip() and not _NEGATION_CUES.search(chunk)
+        if chunk.strip() and not _is_non_indication_sentence(chunk)
     ]
     return " ".join(kept)
 
@@ -488,7 +515,7 @@ class _PreparationCache:
     ) -> _SectionPreparation:
         prepared = self._by_text.get(text)
         if prepared is None:
-            positive_text = _positive_context_text(text)
+            positive_text = mask_auxiliary_aids(_positive_context_text(text))
             prepared = _SectionPreparation(
                 normalized_text=normalize_text(positive_text),
                 dictionary_matches=tuple(match_diseases(positive_text, disease_map)),
@@ -925,7 +952,7 @@ def _section_mentions_condition(
     if not needle:
         return False
     if preparation is None:
-        positive_text = _positive_context_text(section_text)
+        positive_text = mask_auxiliary_aids(_positive_context_text(section_text))
         dictionary_matches = match_diseases(positive_text, disease_map)
         normalized_section = normalize_text(positive_text)
     else:
@@ -941,6 +968,8 @@ def _section_mentions_condition(
         return True
     for mention in object_mentions(mentions or []):
         mention_text = normalize_text(mention.text)
+        if is_auxiliary_aids(section_text, mention.start, mention.end):
+            continue
         if (
             mention_text
             and f" {mention_text} " in f" {normalized_section} "
@@ -1107,8 +1136,8 @@ def build_epar_treats_rows(
         medicine_url = str(rec.get("medicine_url") or "").strip()
         row_mentions = list(mined.get((_ema_row_key(rec, index), "indication"), []))
         for start, _end, sentence in _sentence_spans(text):
-            if _NEGATION_CUES.search(sentence):
-                continue  # the EPAR text disclaims this sentence's conditions
+            if _is_non_indication_sentence(sentence):
+                continue  # the EPAR text disclaims treatment or describes diagnosis
             sentence_mentions = [
                 m for m in row_mentions if m.start < start + len(sentence) and start < m.end
             ]
@@ -1256,8 +1285,8 @@ def build_smpc_treats_rows(
             continue
         row_mentions = list(mined.get((f"{_SMPC_KEY_PREFIX}{index}", "indication"), []))
         for start, _end, sentence in _sentence_spans(text):
-            if _NEGATION_CUES.search(sentence):
-                continue  # the SmPC text disclaims this sentence's conditions
+            if _is_non_indication_sentence(sentence):
+                continue  # the SmPC text disclaims treatment or describes diagnosis
             sentence_mentions = [
                 m for m in row_mentions if m.start < start + len(sentence) and start < m.end
             ]
@@ -1492,6 +1521,8 @@ def _dailymed_candidates(
             for mention in object_mentions(
                 (mentions or {}).get((set_id, _doc_key(doc_id, occurrence)), [])
             ):
+                if is_auxiliary_aids(text, mention.start, mention.end):
+                    continue
                 object_text = normalize_text(mention.text)
                 if not object_text or object_text in dictionary_texts:
                     continue

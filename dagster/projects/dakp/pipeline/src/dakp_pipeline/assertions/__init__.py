@@ -8,6 +8,7 @@ Tablassert.
 
 from __future__ import annotations
 
+import re
 from collections.abc import Iterable, Mapping
 from typing import Any
 
@@ -30,6 +31,22 @@ KL_ASSERTION = "knowledge_assertion"
 AT_MANUAL = "manual_validation_of_automated_agent"
 
 
+_AUXILIARY_AIDS = re.compile(
+    r"\baids(?=\s+(?:in\s+(?:the\s+)?(?:prevention|preventing)|to\s+prevent)\b)",
+    re.IGNORECASE,
+)
+
+
+def mask_auxiliary_aids(text: str) -> str:
+    """Blank only the verb in 'aids in/to prevent', preserving all source offsets."""
+    return _AUXILIARY_AIDS.sub(lambda match: " " * (match.end() - match.start()), text or "")
+
+
+def is_auxiliary_aids(text: str, start: int, end: int) -> bool:
+    """Whether one source span is the auxiliary verb rather than the AIDS disease."""
+    return any(match.span() == (start, end) for match in _AUXILIARY_AIDS.finditer(text))
+
+
 def match_diseases(text: str, disease_map: Mapping[str, Mapping[str, str]]) -> list[dict[str, str]]:
     """Substring-match disease-map keys against ``text`` (case-insensitive).
 
@@ -37,7 +54,7 @@ def match_diseases(text: str, disease_map: Mapping[str, Mapping[str, str]]) -> l
     ``category``). This is the lexical baseline; fullmap/Tablassert resolution replaces
     the Tablassert/fullmap resolution layer.
     """
-    lowered = (text or "").lower()
+    lowered = mask_auxiliary_aids(text).lower()
     matches: list[dict[str, str]] = []
     for key, info in disease_map.items():
         if not key:
@@ -94,7 +111,9 @@ __all__ = [
     "INFORES_EPAR",
     "INFORES_FAERS",
     "KL_ASSERTION",
+    "is_auxiliary_aids",
     "join_pipe",
+    "mask_auxiliary_aids",
     "match_diseases",
     "object_mentions",
     "row_for",

@@ -81,6 +81,7 @@ from dakp_pipeline.assertions import (
     INFORES_DAKP,
     INFORES_EPAR,
     KL_ASSERTION,
+    is_auxiliary_aids,
     object_mentions,
     row_for,
 )
@@ -173,6 +174,13 @@ _EXPLICIT_NEGATION = re.compile(
 _SOFT_SAFETY_TRIGGER = re.compile(
     r"\b(?:avoid(?:\s+use)?|not\s+recommended|use\s+with\s+caution|warning|precaution|"
     r"monitor(?:ing)?|consider\s+an\s+alternative)\b",
+    re.IGNORECASE,
+)
+_PACKAGING_INSTRUCTION = re.compile(
+    r"\btamper[-\s](?:evident|resistant)\b|"
+    r"\bdo\s+not\s+use\s+if\b"
+    r"(?=[^.;!?]*\b(?:seal|package|packaging|blister|cap|closure)\b)"
+    r"(?=[^.;!?]*\b(?:broken|missing|damaged|opened|cut|torn)\b)",
     re.IGNORECASE,
 )
 
@@ -391,6 +399,22 @@ def _classify_mention(
     ``not recommended``) are not enough to assert a contraindication.
     """
     evidence_text = _work_item_evidence(item, mention, spans)
+    if _PACKAGING_INSTRUCTION.search(evidence_text):
+        return MentionDecision(
+            accepted=False, trigger="packaging_instruction", evidence_text=evidence_text
+        )
+    if normalize_text(mention.text) == "aids":
+        mapped = (
+            _mention_local_span(item, mention, spans) if isinstance(item, ContraWorkItem) else None
+        )
+        if mapped is not None:
+            source_text, start, end, _ = mapped
+        else:
+            source_text, start, end = item[2], mention.start, mention.end
+        if is_auxiliary_aids(source_text, start, end):
+            return MentionDecision(
+                accepted=False, trigger="auxiliary_aids", evidence_text=evidence_text
+            )
     if _EXPLICIT_NEGATION.search(evidence_text):
         return MentionDecision(
             accepted=False, trigger="explicit_negation", evidence_text=evidence_text

@@ -15,23 +15,70 @@ host is **wenceslaus**; the weekly tick is **Friday 17:00 America/Los_Angeles**.
    HF/GitHub credentials and repositories, release safety flags, and the managed
    NER cache. It fetches `origin/main` and fails if `HEAD` differs or tracked files
    are dirty. It never updates the checkout itself.
-2. Acquisition applies source-specific freshness gates. Source refs are reduced
+2. `store_retention` reports expired CAS candidates without deleting them. It protects
+   aliases, published stage refs (including expanded refs files), latest operation outputs,
+   manifest dependencies, recent artifacts, and one prior DailyMed ZIP per source URL.
+3. Acquisition applies source-specific freshness gates. Source refs are reduced
    to sorted BLAKE3 fingerprints and compared with the last published state.
    No changes means no build, version bump, or upload.
-3. `dakp_gpu_gate` evaluates hourly. Every GPU must use **at most 1024 MiB**. The
+4. `dakp_gpu_gate` evaluates hourly. Every GPU must use **at most 1024 MiB**. The
    check-run start time plus 24 hours is the deadline. A closed gate skips until
    the next tick; an expired gate files one issue and does not build.
-4. The sensor reads HF dataset tags, chooses the highest `vX.Y.Z`, increments its
+5. The sensor reads HF dataset tags, chooses the highest `vX.Y.Z`, increments its
    patch component, and launches `dakp_release_build` with
    `dakp/publication_version`. Package versions are not changed.
-5. The build uses the extraction, shaping, Tablassert, and QC assets, then
+6. The build uses the extraction, shaping, Tablassert, and QC assets, then
    `release_verify`, `dataset_card`, `gpu_release_check`, and `hf_publish`.
-6. Publication uploads `<version>/`, commits the generated card, prunes only
+7. Publication uploads `<version>/`, commits the generated card, prunes only
    superseded version directories with existing pinning tags, verifies uploaded
    checksums, and creates `v<version>`. State updates only after success. Older
    releases remain accessible through dataset tags, not mutable branches.
-7. `dakp_build_failure_issues` opens or comments on a fingerprinted GitHub issue
+8. `dakp_build_failure_issues` opens or comments on a fingerprinted GitHub issue
    with errors, step timing/status, GPU diagnostics, and truncated logs.
+
+## Storage and retention
+
+Preflight reports bytes in `raw/by-hash`, `cache/ner`, `interim`, `tabular`, and `kgx`,
+and warns below twice `DAKP_MIN_FREE_GB`. The release check remains read-only: the scheduled
+retention asset reports candidate count and GiB, then acquisition proceeds only after that
+report succeeds. `DAKP_RETENTION_DAYS` (default 7) controls the manifest-age grace period.
+Setting it to 0 removes the age grace period; protected roots are still retained.
+
+Preview reclamation with the manual job. It is not part of the release check or narrow jobs:
+
+```sh
+cd dagster/projects/dakp
+uv run dagster job execute -j dakp_prune_store -m dakp_dag.definitions
+```
+
+Apply only in a verified maintenance window. Stop the Dagster daemon and every DAG, build,
+extraction worker, and direct CLI using the same `DAKP_WORKDIR`. The queue limit does not
+stop `dagster job execute`, and the operation-index lock is not an activity lock. The job
+also refuses apply when Dagster reports another active run, but it cannot see every external
+process. Create `/tmp/dakp-prune.yaml` with both explicit confirmations:
+
+```yaml
+ops:
+  prune_store:
+    config:
+      apply: true
+      maintenance_confirmed: true
+```
+
+Then run:
+
+```sh
+uv run dagster job execute -j dakp_prune_store -m dakp_dag.definitions --config /tmp/dakp-prune.yaml
+```
+
+Malformed manifests, aliases, indexes, symlinks, unknown CAS paths, and partial writes fail
+closed or remain untouched. Apply removes only manifest-verified single-file CAS artifacts
+that are unreachable and older than the grace period. It updates `manifests/_index.json`
+before deletions, restores staged blobs on rename or cleanup failure, and never deletes
+published KGX, NER caches, interim tables, or release state. If the process is killed during
+apply, inspect `manifests/.prune-*`: restore each blob to the `path` in its sibling JSON and
+restore that JSON to `manifests/<digest>.json` before retrying. Re-run preflight after
+maintenance.
 
 ## Linkouts ingestion after publication
 

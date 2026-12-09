@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import shutil
+import stat
 import subprocess
 import urllib.request
 from collections.abc import Callable
@@ -18,6 +19,8 @@ class PreflightReport(BaseModel):
     model_config = ConfigDict(extra="forbid")
     checks: dict[str, str] = Field(default_factory=dict)
     failures: list[str] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
+    storage_bytes: dict[str, int] = Field(default_factory=dict)
     git_sha: str | None = None
     hf_user: str | None = None
 
@@ -50,6 +53,23 @@ def _git(runner: Callable[..., Any], repo_root: Path, *args: str) -> Any:
         capture_output=True,
         check=False,
     )
+
+
+def _storage_bytes(path: Path) -> int:
+    """Measure regular files only; caches may expire files while being measured."""
+    total = 0
+    pending = [path]
+    while pending:
+        child = pending.pop()
+        try:
+            info = child.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                pending.extend(child.iterdir())
+            elif stat.S_ISREG(info.st_mode):
+                total += info.st_size
+        except FileNotFoundError:
+            continue
+    return total
 
 
 def run_preflight(
@@ -138,6 +158,8 @@ def run_preflight(
             path.mkdir(parents=True, exist_ok=True)
             usage = shutil.disk_usage(path)
             free_gb = usage.free / (1 << 30)
+            if min_free_gb <= free_gb < 2 * min_free_gb:
+                report.warnings.append(f"{name} has {free_gb:.1f} GiB free ({path})")
             check(
                 name,
                 os.access(path, os.W_OK) and free_gb >= min_free_gb,
@@ -146,6 +168,13 @@ def run_preflight(
             )
         except OSError as exc:
             check(name, False, str(exc), f"{name} is not usable: {exc}")
+
+    workdir = Path(config.workdir)
+    for area in ("raw/by-hash", "cache/ner", "interim", "tabular", "kgx"):
+        try:
+            report.storage_bytes[area] = _storage_bytes(workdir / area)
+        except OSError as exc:
+            report.warnings.append(f"Could not measure {area}: {exc}")
 
     for label, repo in (("hf_repo_id", hf_repo_id), ("github_repo", github_repo)):
         check(
