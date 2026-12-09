@@ -41,7 +41,7 @@ type Query struct {
 
 func (q Query) validate() error {
 	if q.NodesPath == "" || q.EdgesPath == "" {
-		return fmt.Errorf("engine query needs both a nodes and an edges path")
+		return errors.New("engine query needs both a nodes and an edges path")
 	}
 	return nil
 }

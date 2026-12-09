@@ -15,6 +15,7 @@
       "{projectRoot}/pyproject.toml",
       "{projectRoot}/uv.lock",
       "{workspaceRoot}/dagster/libs/**",
+      "{workspaceRoot}/ruff.toml",
       "{workspaceRoot}/flake.nix",
       "{workspaceRoot}/flake.lock"
     ]

@@ -2,6 +2,7 @@ package codec
 
 import (
 	"encoding/base64"
+	"errors"
 	"fmt"
 	"sort"
 	"sync"
@@ -62,7 +63,7 @@ func NewBlob(version string, doc Doc) (*Blob, error) {
 // smaller. baseDoc may be nil, which stores this version in full.
 func (b *Blob) AddVersion(version, baseVersion string, doc, baseDoc Doc) error {
 	if version == "" {
-		return fmt.Errorf("empty version key")
+		return errors.New("empty version key")
 	}
 	if _, dup := b.Versions[version]; dup {
 		return fmt.Errorf("version %q already present", version)
@@ -187,7 +188,7 @@ func DecodeBlob(encoded string, dict []byte) (*Blob, error) {
 		return nil, fmt.Errorf("unsupported blob schema %q, want %q", b.Schema, SchemaVersion)
 	}
 	if len(b.Versions) == 0 {
-		return nil, fmt.Errorf("blob carries no versions")
+		return nil, errors.New("blob carries no versions")
 	}
 	for _, v := range b.VersionKeys() {
 		if _, err := b.Resolve(v); err != nil {

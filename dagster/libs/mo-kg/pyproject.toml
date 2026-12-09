@@ -22,5 +22,8 @@ packages = ["src/mo_kg"]
 line-length = 100
 target-version = "py312"
 
+[tool.ruff.lint]
+extend-select = ["PERF"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

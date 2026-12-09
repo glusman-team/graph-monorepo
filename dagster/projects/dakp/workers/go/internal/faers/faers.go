@@ -672,7 +672,7 @@ func ExtractParsed(byQF map[string]map[string]*Table, warn *Warnings) Result {
 	// Most-recent-first (mirrors sorted(by_quarter_family, reverse=True)).
 	sort.Slice(quarters, func(i, j int) bool { return quarters[i] > quarters[j] })
 
-	var perQuarter [][]Case
+	perQuarter := make([][]Case, 0, len(quarters))
 	var deleteTables []*Table
 	for _, q := range quarters {
 		families := byQF[q]

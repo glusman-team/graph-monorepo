@@ -187,7 +187,7 @@ func TestParseHandlesCRLFAndTrailingDollarPreservingNDALeadingZeroes(t *testing.
 		t.Fatalf("rows = %d, want 3", len(tbl.Rows))
 	}
 	nda := indexOf(tbl.Columns, "nda_num")
-	var got []string
+	got := make([]string, 0, len(tbl.Rows))
 	for _, r := range tbl.Rows {
 		got = append(got, cell(r, nda))
 	}

@@ -1,0 +1,2 @@
+# Keep large runtime definitions as top-level dotted package assignments.
+disabled = ["repeated_keys"]

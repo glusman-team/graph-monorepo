@@ -80,8 +80,15 @@ class ChangesTest(unittest.TestCase):
         )
 
     def test_shared_tooling_runs_everything(self) -> None:
-        self.assertEqual(classify(["flake.lock"]), all_outputs(True))
-        self.assertEqual(classify([".github/workflows/ci.yml"]), all_outputs(True))
+        for path in (
+            "flake.lock",
+            ".github/workflows/ci.yml",
+            ".oxlintrc.json",
+            "ruff.toml",
+            "statix.toml",
+        ):
+            with self.subTest(path=path):
+                self.assertEqual(classify([path]), all_outputs(True))
 
     def test_unrelated_documentation_does_not_run_components(self) -> None:
         self.assertEqual(

@@ -3,6 +3,7 @@ package worker
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"path/filepath"
@@ -162,7 +163,7 @@ func runTrainDict(ctx context.Context, cfg *TrainDictConfig, settings config.Con
 
 func runInit(ctx context.Context, cfg *InitConfig, settings config.Config) (result map[string]any, err error) {
 	if cfg.Store == "cosmos" && !settings.Cosmos.Ready() {
-		return nil, fmt.Errorf("no Cosmos account configured in the worker environment")
+		return nil, errors.New("no Cosmos account configured in the worker environment")
 	}
 	store, err := operations.OpenStore(ctx, cfg.Store, settings, ratelimit.NewUnlimited())
 	if err != nil {

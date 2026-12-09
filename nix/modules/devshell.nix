@@ -26,6 +26,7 @@ let
     pkgs.python313Packages.vulture
     pkgs.gotools
     pkgs.deadnix
+    pkgs.statix
 
     # Phoenix LiveView (BEAM/OTP 28)
     pkgs.beam28Packages.elixir_1_19

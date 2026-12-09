@@ -29,10 +29,10 @@ func TrainDictionary(
 	opts TrainDictionaryOptions,
 ) (DictionaryResult, error) {
 	if opts.Engine == nil {
-		return DictionaryResult{}, fmt.Errorf("dictionary training needs a join engine")
+		return DictionaryResult{}, errors.New("dictionary training needs a join engine")
 	}
 	if opts.Samples <= 0 {
-		return DictionaryResult{}, fmt.Errorf("dictionary training needs a positive sample count")
+		return DictionaryResult{}, errors.New("dictionary training needs a positive sample count")
 	}
 	docs := make([][]byte, 0, opts.Samples)
 	err := opts.Engine.Join(ctx, engine.Query{

@@ -2,6 +2,7 @@ package codec
 
 import (
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"hash/fnv"
 
@@ -57,7 +58,7 @@ func DictIDForSamples(samples [][]byte) uint32 {
 // different schema produces a dictionary that still works but barely helps.
 func BuildDict(samples [][]byte, id uint32) ([]byte, error) {
 	if len(samples) == 0 {
-		return nil, fmt.Errorf("cannot train a dictionary from zero samples")
+		return nil, errors.New("cannot train a dictionary from zero samples")
 	}
 	if id == 0 {
 		id = DictIDForSamples(samples)
