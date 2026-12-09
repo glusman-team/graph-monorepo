@@ -542,7 +542,11 @@ def test_candidate_dropped_when_condition_named_only_in_efficacy_disclaimer() ->
 )
 def test_v1281_label_does_not_support_treats(condition: str, section: str) -> None:
     rows = build_approved_treats_rows(
-        _cases(condition), _supported_evidence(section), {"12345": {"EXAMPLESTATIN"}}, {}
+        _cases(condition),
+        _supported_evidence(section),
+        {"12345": {"EXAMPLESTATIN"}},
+        {},
+        ner=DiseaseNER(gazetteer={condition: "disease"}),
     )
     assert [row["object_text"] for row in rows] == []
 

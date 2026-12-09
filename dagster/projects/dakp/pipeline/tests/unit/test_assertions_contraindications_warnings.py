@@ -165,6 +165,7 @@ def test_adapalene_warning_does_not_make_acne_a_contraindication(tmp_path: Path)
         row["object_text"].casefold()
         for row in build_contraindication_rows([sections, ingredients], ner)
     }
+    assert "eczema" in objects
     assert "acne" not in objects
 
 
