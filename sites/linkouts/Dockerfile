@@ -27,7 +27,7 @@ RUN mix deps.compile && mix compile --warnings-as-errors \
   && mix assets.deploy && mix release --overwrite
 
 # ---- runtime ---------------------------------------------------------------------------
-FROM docker.io/debian:bookworm-20261104-slim@sha256:734a72b3d6142a71993b4bc580ca01d8ca687f77a2c422d96a961d3376b179bc AS runtime
+FROM docker.io/debian:bookworm-20261123-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e AS runtime
 # hadolint ignore=DL3008
 RUN apt-get update -y && apt-get install -y --no-install-recommends \
   libstdc++6 libncurses6 openssl ca-certificates tzdata \
