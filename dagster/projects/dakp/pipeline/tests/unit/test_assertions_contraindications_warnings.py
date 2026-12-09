@@ -180,6 +180,25 @@ def test_pass3_explicit_negation_rejected(tmp_path: Path) -> None:
     assert build_contraindication_rows([sections, ingredients], ner) == []
 
 
+@pytest.mark.parametrize(
+    "warning",
+    [
+        "TAMPER EVIDENT: DO NOT USE IF IMPRINTED SAFETY SEAL UNDER CAP IS BROKEN "
+        "OR MISSING IN PATIENTS WITH PREGNANCY.",
+        "Do not use if the blister seal is broken in patients with pregnancy.",
+    ],
+)
+def test_pass3_packaging_instructions_produce_no_disease_edges(
+    tmp_path: Path, warning: str
+) -> None:
+    """Issue #80: packaging prohibitions are not clinical contraindications, even boxed."""
+    sections = _sections(tmp_path, [("SET-A", "SET-A#34066-1", BOXED_WARNING_LOINC, warning)])
+    ingredients = _ingredients(tmp_path, [("active", "SET-A", "DrugX", "UNII:X")])
+    ner = DiseaseNER(gazetteer={"pregnancy": "disease"})
+
+    assert build_contraindication_rows([sections, ingredients], ner) == []
+
+
 # --- singleton-ingredient discipline ------------------------------------------
 
 
