@@ -21,18 +21,25 @@ from __future__ import annotations
 
 import fcntl
 import json
+import math
 import os
+import re
 import shutil
+import stat
 import tempfile
-from collections.abc import Iterable, Iterator
+import time
+from collections.abc import Collection, Iterable, Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict
 
 from dakp_pipeline.io.content_hash import digest_dirname, hash_bytes, hash_file_with_sri, hash_tree
 from dakp_pipeline.io.contracts import ArtifactRef
 from dakp_pipeline.io.downloads import infer_media_type
 from dakp_pipeline.io.manifests import (
+    SCHEMA_VERSION,
     ArtifactManifest,
     EnvironmentBlock,
     HashBlock,
@@ -67,6 +74,54 @@ def op_index_key(operation: str, inputs: list[str]) -> str:
     """
     canonical = f"{operation}|{'|'.join(sorted(inputs))}"
     return digest_dirname(hash_bytes(canonical.encode("utf-8")))
+
+
+_DIGEST = re.compile(r"[0-9a-f]{64}")
+
+
+class PruneReport(BaseModel):
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    candidate_count: int = 0
+    candidate_bytes: int = 0
+    deleted_count: int = 0
+    deleted_bytes: int = 0
+
+
+def _real_directory(path: Path) -> bool:
+    """Check the exact tree without traversing symlinks or ``..`` path components."""
+    if ".." in path.parts:
+        raise ValueError(f"Store directory must not contain '..': {path}")
+    absolute = Path(os.path.abspath(path))
+    for component in (*reversed(absolute.parents), absolute):
+        try:
+            mode = component.lstat().st_mode
+        except FileNotFoundError:
+            return False
+        if not stat.S_ISDIR(mode):
+            raise ValueError(f"Not a real store directory: {component}")
+    return True
+
+
+def _alias_roots(root: Path) -> set[str]:
+    roots = set()
+    pending = [root]
+    while pending:
+        for path in pending.pop().iterdir():
+            mode = path.lstat().st_mode
+            if stat.S_ISDIR(mode):
+                pending.append(path)
+                continue
+            if path.name.startswith(".") or path.name.endswith((".path", ".members.json")):
+                continue
+            if stat.S_ISREG(mode):
+                artifact_id = path.read_text(encoding="utf-8").strip()
+                if not artifact_id.startswith("b3:") or not _DIGEST.fullmatch(artifact_id[3:]):
+                    raise ValueError(f"Invalid artifact alias: {path}")
+                roots.add(artifact_id)
+            else:
+                raise ValueError(f"Not a regular artifact alias: {path}")
+    return roots
 
 
 class ArtifactStore:
@@ -241,6 +296,146 @@ class ArtifactStore:
             manifest=self.manifest_path(artifact_id),
         )
 
+    def prune(
+        self,
+        *,
+        older_than_days: float,
+        protected_ids: Collection[str] = (),
+        dry_run: bool = True,
+    ) -> PruneReport:
+        """Reclaim expired CAS blobs. The caller must guarantee exclusive use of the workdir.
+
+        Only single regular files with matching manifests are eligible. In-place outputs, unknown
+        content and incomplete writes are not reclaimed. Index entries are invalidated after
+        reversible renames and before unlinking, so cache reads cannot return deleted outputs.
+        """
+        if not math.isfinite(older_than_days) or older_than_days < 0:
+            raise ValueError("older_than_days must be finite and non-negative")
+        if not _real_directory(self._by_hash) or not _real_directory(self._manifests):
+            return PruneReport()
+        roots = set(protected_ids)
+        if _real_directory(self._aliases):
+            roots.update(_alias_roots(self._aliases))
+        latest: dict[tuple[str, str, str | None], tuple[int, str]] = {}
+        rollback_zips: dict[str, tuple[int, str]] = {}
+        dependencies: dict[str, set[str]] = {}
+        candidates: list[tuple[str, Path, Path, int]] = []
+        cutoff = time.time() - older_than_days * 86400
+        for metadata in self._manifests.glob("*.json"):
+            digest = metadata.stem
+            if not _DIGEST.fullmatch(digest):
+                continue
+            meta_stat = metadata.lstat()
+            if not stat.S_ISREG(meta_stat.st_mode):
+                raise ValueError(f"Not a regular artifact manifest: {metadata}")
+            manifest = read_manifest(metadata)
+            artifact_id = f"b3:{digest}"
+            if manifest.artifact_id != artifact_id or manifest.schema_version != SCHEMA_VERSION:
+                raise ValueError(f"Invalid artifact identity or schema: {metadata}")
+            dependencies[artifact_id] = set(manifest.inputs)
+            if manifest.operation is not None:
+                op = manifest.operation
+                key = (op.name, op.version, op.config_hash)
+                rank = (meta_stat.st_mtime_ns, artifact_id)
+                if key not in latest or rank > latest[key]:
+                    latest[key] = rank
+            if artifact_id in roots or manifest.hash.file != artifact_id:
+                continue
+            directory = self._by_hash / digest
+            blob = directory / Path(manifest.path).name
+            if Path(manifest.path) != blob:
+                continue
+            try:
+                if not stat.S_ISDIR(directory.lstat().st_mode):
+                    continue
+                if list(directory.iterdir()) != [blob]:
+                    continue
+                blob_stat = blob.lstat()
+            except FileNotFoundError:
+                continue
+            if not stat.S_ISREG(blob_stat.st_mode):
+                continue
+            # DailyMed full-release URLs are stable per ZIP, and their ingests have no operation.
+            # Retain the newest unpinned generation of each such archive for rollback.
+            url = manifest.source.url
+            if url and blob.name.startswith("dm_spl_release_") and blob.suffix.lower() == ".zip":
+                rank = (meta_stat.st_mtime_ns, artifact_id)
+                if url not in rollback_zips or rank > rollback_zips[url]:
+                    rollback_zips[url] = rank
+            if meta_stat.st_mtime < cutoff:
+                candidates.append((artifact_id, blob, metadata, blob_stat.st_size))
+
+        roots.update(artifact_id for _, artifact_id in (*latest.values(), *rollback_zips.values()))
+        reachable = set(roots)
+        pending = list(roots)
+        while pending:
+            for dependency in dependencies.get(pending.pop(), ()):
+                if dependency not in reachable:
+                    reachable.add(dependency)
+                    pending.append(dependency)
+        candidates = [item for item in candidates if item[0] not in reachable]
+        count = len(candidates)
+        size = sum(item[3] for item in candidates)
+        if dry_run or not candidates:
+            return PruneReport(candidate_count=count, candidate_bytes=size)
+        deleted: set[str] = set()
+        manifest_bytes = {metadata: metadata.read_bytes() for _, _, metadata, _ in candidates}
+        tombstones: list[tuple[Path, Path, Path, Path, Path]] = []
+        # Fail closed before moving any blob if the shared index cannot be parsed.
+        self._invalidate_pruned_outputs(set())
+        try:
+            for artifact_id, blob, metadata, _ in candidates:
+                prefix = f".prune-{os.getpid()}-{artifact_id[3:]}"
+                blob_trash = metadata.with_name(prefix + ".blob")
+                manifest_trash = metadata.with_name(prefix + ".json")
+                tombstones.append((blob_trash, manifest_trash, blob.parent, blob, metadata))
+                os.rename(blob, blob_trash)
+                os.rename(metadata, manifest_trash)
+                deleted.add(artifact_id)
+            self._invalidate_pruned_outputs(deleted)
+        except Exception:
+            for blob_trash, manifest_trash, _, blob, metadata in reversed(tombstones):
+                if manifest_trash.exists():
+                    os.rename(manifest_trash, metadata)
+                if blob_trash.exists():
+                    os.rename(blob_trash, blob)
+            raise
+        for index, (blob_trash, manifest_trash, directory_trash, _, _) in enumerate(tombstones):
+            try:
+                directory_trash.rmdir()
+                manifest_trash.unlink()
+                blob_trash.unlink()
+            except Exception:
+                for remaining in reversed(tombstones[index:]):
+                    trash_blob, trash_manifest, _, original_blob, original_manifest = remaining
+                    if trash_manifest.exists():
+                        os.rename(trash_manifest, original_manifest)
+                    elif not original_manifest.exists():
+                        original_manifest.write_bytes(manifest_bytes[original_manifest])
+                    if trash_blob.exists():
+                        original_blob.parent.mkdir(parents=True, exist_ok=True)
+                        os.rename(trash_blob, original_blob)
+                raise
+        return PruneReport(
+            candidate_count=count,
+            candidate_bytes=size,
+            deleted_count=len(deleted),
+            deleted_bytes=sum(item[3] for item in candidates if item[0] in deleted),
+        )
+
+    def _invalidate_pruned_outputs(self, artifact_ids: set[str]) -> None:
+        """Drop stale cache entries atomically before deleting staged blobs."""
+        if not artifact_ids:
+            with self._index_locked(strict=True):
+                pass
+            return
+        with self._index_locked(strict=True) as data:
+            data["entries"] = {
+                key: entry
+                for key, entry in data["entries"].items()
+                if not any(output["artifact_id"] in artifact_ids for output in entry["outputs"])
+            }
+
     # -- operation index (already-done skip) -------------------------------------
     def find_by_operation(self, operation: str, inputs: list[str]) -> list[ArtifactRef] | None:
         """Refs to previously-registered outputs of ``operation`` over exactly ``inputs``, or None.
@@ -366,7 +561,7 @@ class ArtifactStore:
         return
 
     @contextmanager
-    def _index_locked(self) -> Iterator[dict[str, Any]]:
+    def _index_locked(self, *, strict: bool = False) -> Iterator[dict[str, Any]]:
         """Exclusive-flock read-modify-write of the operation index (atomic rename on exit).
 
         Registration is sequential within a task but concurrent ACROSS tasks (the three Go
@@ -374,13 +569,30 @@ class ArtifactStore:
         the same mechanism as the per-GPU model locks in ``ner/ner.py``.
         """
         self._manifests.mkdir(parents=True, exist_ok=True)
-        fd = os.open(self._manifests / "_index.lock", os.O_CREAT | os.O_RDWR, 0o644)
+        fd = os.open(self._manifests / "_index.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o644)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX)
-            data = self._index_read()
+            if strict:
+                try:
+                    path = self._index_path()
+                    if not stat.S_ISREG(path.lstat().st_mode):
+                        raise ValueError(f"Not a regular operation index: {path}")
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                except FileNotFoundError:
+                    data = {"version": 1, "entries": {}}
+            else:
+                data = self._index_read()
+            if strict and (
+                not isinstance(data, dict)
+                or data.get("version") != 1
+                or not isinstance(data.get("entries"), dict)
+            ):
+                raise ValueError("Invalid operation index")
             data.setdefault("version", 1)
+            original_index = json.dumps(data, sort_keys=True)
             yield data
-            self._atomic_write(self._index_path(), json.dumps(data, indent=2))
+            if not strict or json.dumps(data, sort_keys=True) != original_index:
+                self._atomic_write(self._index_path(), json.dumps(data, indent=2))
         finally:
             os.close(fd)
 
@@ -536,4 +748,4 @@ class ArtifactStore:
         self._atomic_write(self._aliases / f"{alias}.path", str(dest))
 
 
-__all__ = ["OP_INDEX_FILENAME", "OP_INDEX_KEY_SPEC", "ArtifactStore", "op_index_key"]
+__all__ = ["OP_INDEX_FILENAME", "OP_INDEX_KEY_SPEC", "ArtifactStore", "PruneReport", "op_index_key"]
