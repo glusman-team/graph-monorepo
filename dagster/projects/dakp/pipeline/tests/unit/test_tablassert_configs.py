@@ -2264,16 +2264,17 @@ def test_real_runner_records_reconciliation_failure(
     assert report["kgx_contract"]["error"]
 
 
+@pytest.mark.parametrize(
+    ("overrides", "expected_problem"),
+    [
+        ({"category": ["biolink:Association"]}, "incompatible_edge_category"),
+        ({"regulatory_approvals": ["NDA022304"]}, "missing_dailymed_treats_publication"),
+    ],
+)
 def test_real_runner_fails_on_kgx_contract_violation(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, overrides: dict, expected_problem: str
 ) -> None:
-    """A successful build whose KGX escapes the pinned classes fails the handoff.
-
-    The v1.11.2 leak shape: an edge demoted to bare ``biolink:Association`` — exactly what
-    escaped ``OBJECT_CATEGORY_OVERRIDE`` when ``GenomicEntity`` objects resolved — must fail
-    the task (``TablassertError``) with the violations recorded in the handoff report, so a
-    broken graph can never reach the export/publish stages.
-    """
+    """Contract violations in emitted KGX must block the handoff, even after a zero exit."""
     workdir = Workdir(root=tmp_path / "work")
     workdir.create()
     assertion_refs = _assertion_refs(workdir)
@@ -2287,11 +2288,10 @@ def test_real_runner_fails_on_kgx_contract_violation(
         __version__ = tablassert_configs.DEFAULT_PUBLICATION_VERSION  # explicit default, not a tag
 
         emitted = workdir.kgx / f"{tablassert_configs.GRAPH_NAME}_{__version__}.edges.ndjson"
-        demoted = json.loads(emitted.read_text(encoding="utf-8").splitlines()[0])
-        demoted["id"] = "uuid-demoted-e1"
-        demoted["category"] = ["biolink:Association"]  # escaped the category pin
+        broken_edge = json.loads(emitted.read_text(encoding="utf-8").splitlines()[0])
+        broken_edge.update(overrides, id="uuid-broken-e1")
         emitted.write_text(
-            emitted.read_text(encoding="utf-8") + json.dumps(demoted) + "\n", encoding="utf-8"
+            emitted.read_text(encoding="utf-8") + json.dumps(broken_edge) + "\n", encoding="utf-8"
         )
         emitted_bytes.append(emitted.read_bytes())
         return subprocess.CompletedProcess(args=command, returncode=0, stdout="", stderr="")
@@ -2307,9 +2307,7 @@ def test_real_runner_fails_on_kgx_contract_violation(
     assert report["status"] == "ok"  # the build itself succeeded
     assert report["kgx_contract"]["status"] == "failed"
     assert report["kgx_contract"]["problem_count"] == 1
-    assert any(
-        "incompatible_edge_category" in problem for problem in report["kgx_contract"]["problems"]
-    )
+    assert any(expected_problem in problem for problem in report["kgx_contract"]["problems"])
     # The failed pair must be exactly what build-kg emitted: validating BEFORE the
     # approval-status promotion is what keeps a rejected graph unmutated, so the report
     # describes the artifact a debugger will find on disk.

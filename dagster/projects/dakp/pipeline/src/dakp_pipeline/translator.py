@@ -23,7 +23,8 @@ import-safe and monkeypatchable. Three public entry points:
      ``biolink:Association`` is the signature of a row that escaped the category pin;
   5. **source provenance** — the ``infores:drugapprovals-kp`` chain plus the upstream
      infores required per family (dailymed/faers, or the ``infores:ema`` / ``infores:epar``
-     alternative chains for treats, which unions FDA- and EMA-derived rows).
+     alternative chains for treats, which unions FDA- and EMA-derived rows). A treats edge
+     with a numbered U.S. NDA, ANDA, or BLA must also carry a DailyMed publication.
 
   Problems are returned both as structured :class:`ContractProblem` records (``kgx_problems``)
   and as rendered strings (``problems``) for human-readable reports.
@@ -58,6 +59,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import re
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 from typing import Any
@@ -202,6 +204,15 @@ INVALID_SUPPORTING_STUDIES = "invalid_supporting_studies"
 MISSING_PROVENANCE = "missing_provenance"
 INVALID_APPROVAL_STATUS = "invalid_approval_status"
 INVALID_OBSERVED_APPROVALS = "invalid_observed_approvals"
+MISSING_DAILYMED_TREATS_PUBLICATION = "missing_dailymed_treats_publication"
+
+_US_HUMAN_DRUG_APPROVAL = re.compile(r"(?:NDA|ANDA|BLA)[0-9]{6}")
+_DAILYMED_PUBLICATION = re.compile(r"dailymed:[A-Za-z0-9-]+")
+
+
+def _kgx_slot_values(value: Any) -> list[Any]:
+    """Tablassert emits singletons as scalars and folded multi-values as lists."""
+    return value if isinstance(value, list) else [value]
 
 
 class ContractProblem(BaseModel):
@@ -544,6 +555,27 @@ def _check_edge(
                     message=f"edge {entity_id} object {obj!r} categories are not {object_label} for {predicate}",
                 )
             )
+
+    if (
+        predicate == PREDICATE_TREATS
+        and any(
+            isinstance(value, str) and _US_HUMAN_DRUG_APPROVAL.fullmatch(value)
+            for value in _kgx_slot_values(edge.get("regulatory_approvals"))
+        )
+        and not any(
+            isinstance(value, str) and _DAILYMED_PUBLICATION.fullmatch(value)
+            for value in _kgx_slot_values(edge.get("publications"))
+        )
+    ):
+        problems.append(
+            ContractProblem(
+                code=MISSING_DAILYMED_TREATS_PUBLICATION,
+                entity_kind="edge",
+                entity_id=entity_id,
+                field="publications",
+                message=f"edge {entity_id} carries a U.S. approval without a DailyMed publication",
+            )
+        )
 
     # (5) source provenance: presence, then the per-family infores chain.
     has_primary = bool(_as_str(edge.get("primary_knowledge_source")))
