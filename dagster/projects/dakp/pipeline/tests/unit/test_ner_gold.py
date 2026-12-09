@@ -254,19 +254,19 @@ def test_invalid_prediction_span_is_loud(prediction: dict[str, Any]) -> None:
 class _FakeNER:
     """Profile-selection fake; no torch or model import is involved."""
 
-    def __init__(self, profile: str, offline: bool, calls: list[tuple[str, bool]]) -> None:
+    def __init__(self, profile: str, offline: bool, calls: list[tuple[str, bool, str]]) -> None:
         self.profile = profile
         self.offline = offline
         self.calls = calls
 
     def __enter__(self) -> _FakeNER:
-        self.calls.append((self.profile, self.offline))
         return self
 
     def __exit__(self, *_exc: Any) -> None:
         return None
 
     def extract(self, text: str) -> list[Mention]:
+        self.calls.append((self.profile, self.offline, text))
         start = text.index("asthma")
         return [
             Mention(text="asthma", start=start, end=start + 6, type=TYPE_DISEASE, score=1.0),
@@ -274,11 +274,11 @@ class _FakeNER:
         ]
 
 
-def test_extraction_uses_source_profiles_and_filters_qualifiers(
+def test_extraction_uses_section_profiles_and_filters_qualifiers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """The evaluator must exercise the same DailyMed and FAERS acceptance profiles as mining."""
-    calls: list[tuple[str, bool]] = []
+    """DailyMed indications share the FAERS profile, not the contraindication profile."""
+    calls: list[tuple[str, bool, str]] = []
 
     def fake_factory(profile: str):
         return lambda *, offline: _FakeNER(profile, offline, calls)
@@ -295,11 +295,18 @@ def test_extraction_uses_source_profiles_and_filters_qualifiers(
     )
     cases = [
         _case(),
-        _case(id="faers-asthma", source="faers", loinc=None),
+        _case(id="boxed-warning", loinc="34066-1", text="Warning about asthma."),
+        _case(id="spl-indications", loinc="34067-9", text="Indicated for asthma."),
+        _case(id="faers-asthma", source="faers", loinc=None, text="severe asthma"),
     ]
     report = NEREvaluator(_gold(cases)).run(offline=True)
-    assert calls == [("contraindications", True), ("indications", True)]
-    assert {row["id"] for row in report["rows"]} == {"case-asthma", "faers-asthma"}
+    assert calls == [
+        ("contraindications", True, cases[0]["text"]),
+        ("contraindications", True, cases[1]["text"]),
+        ("indications", True, cases[2]["text"]),
+        ("indications", True, cases[3]["text"]),
+    ]
+    assert {row["id"] for row in report["rows"]} == {case["id"] for case in cases}
     assert all(
         mention["type"] == TYPE_DISEASE for row in report["rows"] for mention in row["predicted"]
     )

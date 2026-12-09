@@ -8,8 +8,8 @@ Describe the observed extraction and link the public source. Do not include pati
 
 Replace the example with the exact public snippet and all expected object mentions.
 Use one JSON object per line, unique IDs, and `mentions: []` for negative controls.
-DailyMed requires `loinc` (`34066-1` or `34070-3`); FAERS omits it. For a repeated
-surface, set its zero-based character `start`. Keep the `ner-gold` fence.
+DailyMed requires `loinc` (`34066-1`, `34067-9`, or `34070-3`); FAERS omits it.
+For a repeated surface, set its zero-based character `start`. Keep the `ner-gold` fence.
 
 ```ner-gold
 {"id":"replace-this-example","source":"faers","text":"Migraine","mentions":[{"surface":"Migraine","type":"Disease"}]}

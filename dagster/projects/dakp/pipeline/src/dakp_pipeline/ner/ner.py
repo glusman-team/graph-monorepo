@@ -380,7 +380,14 @@ EMBEDDED_GAZETTEER: dict[str, str] = {
     "porphyria": TYPE_DISEASE,
     "pulmonary hypertension": TYPE_DISEASE,
     "portal hypertension": TYPE_DISEASE,
+    # DailyMed v1.28.1 audit cases, including maximal spans for limitations and prophylaxis.
+    "type 1 diabetes mellitus": TYPE_DISEASE,
+    "status asthmaticus": TYPE_DISEASE,
+    "psoriasis": TYPE_DISEASE,
+    "acne": TYPE_DISEASE,
+    "ifosfamide-induced hemorrhagic cystitis": TYPE_DISEASE,
     # phenotype (clinical findings / symptoms / condition-states)
+    "acute bronchospasm": TYPE_PHENOTYPE,
     "hypersensitivity": TYPE_PHENOTYPE,
     "transaminase elevations": TYPE_PHENOTYPE,
     "bleeding": TYPE_PHENOTYPE,
