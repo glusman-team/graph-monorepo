@@ -78,7 +78,7 @@ dakp-lint:
 	cd dagster/projects/dakp && uv run ruff check src tests && uv run ruff format --check src tests
 
 dakp-ner-gold:
-	cd dagster/projects/dakp/pipeline && uv run --group ner python tests/eval/ner_gold_eval.py
+	cd dagster/projects/dakp/pipeline && uv run --isolated --group ner python tests/eval/ner_gold_eval.py
 
 dakp-ner-gold-offline:
 	cd dagster/projects/dakp/pipeline && uv run python tests/eval/ner_gold_eval.py --offline
