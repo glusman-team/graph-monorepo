@@ -11,6 +11,8 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import pytest
+
 from dakp_pipeline.io.contracts import ArtifactRef
 from dakp_pipeline.translator import (
     DUPLICATE_EDGE_ID,
@@ -62,6 +64,37 @@ def _edge(**overrides: Any) -> dict[str, Any]:
 
 def _codes(report: Any) -> set[tuple[str, str]]:
     return {(problem.code, problem.field) for problem in report.kgx_problems}
+
+
+@pytest.mark.parametrize("approval", ["NDA022304", "ANDA065470", "BLA125514"])
+@pytest.mark.parametrize("as_list", [False, True], ids=["scalar", "folded-list"])
+@pytest.mark.parametrize(
+    "publications",
+    [None, [], ["PMID:1234"], ["dailymed:"], ["dailymed: "], ["dailymed:invalid id"]],
+)
+def test_us_treats_requires_a_dailymed_publication(
+    approval: str, as_list: bool, publications: list[str] | None
+) -> None:
+    edge = _edge(regulatory_approvals=["EMEA/H/C/000123", approval] if as_list else approval)
+    if publications is not None:
+        edge["publications"] = publications
+    report = validate_kgx([_chem(), _dis()], [edge])
+    assert _codes(report) == {("missing_dailymed_treats_publication", "publications")}
+
+
+@pytest.mark.parametrize(
+    ("approvals", "publications"),
+    [
+        ("NDA022304", ["dailymed:set-123"]),
+        (["ANDA065470", "BLA125514"], ["PMID:1234", "dailymed:set-123"]),
+        ("EMEA/H/C/000123", []),
+        ("NADA022304", []),
+        (None, []),
+    ],
+)
+def test_valid_treats_publications(approvals: Any, publications: list[str]) -> None:
+    edge = _edge(regulatory_approvals=approvals, publications=publications)
+    assert validate_kgx([_chem(), _dis()], [edge]).ok
 
 
 # --- legacy assertion-table validate() -------------------------------------------

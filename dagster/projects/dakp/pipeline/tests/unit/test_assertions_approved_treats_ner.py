@@ -56,7 +56,7 @@ _MAPPING = {"12345": {"EXAMPLESTATIN"}}
 # --- rule 4: the NER mention channel --------------------------------------------
 
 
-def test_ner_mention_contained_in_candidate_corroborates() -> None:
+def test_ner_mention_contained_in_candidate_does_not_establish_approval() -> None:
     # The label names the general condition ('breast cancer'); the FAERS candidate is the more
     # specific report ('hormone receptor positive breast cancer'). Dictionary and verbatim miss;
     # the NER mention (word-contained IN the candidate) corroborates.
@@ -65,11 +65,7 @@ def test_ner_mention_contained_in_candidate_corroborates() -> None:
     rows = build_approved_treats_rows(
         _cases("Hormone receptor positive breast cancer"), ev, _MAPPING, {}, ner=ner
     )
-    assert [row["object_text"] for row in rows] == ["Hormone receptor positive breast cancer"]
-    # The general mention preserves the historical assertion, but it is not a citation for the
-    # more specific original object (issue #56).
-    assert rows[0]["supporting_spl_evidence"] == ""
-    assert rows[0]["edge_evidence"] == ""
+    assert rows == []
 
 
 def test_ner_mention_equal_to_candidate_corroborates() -> None:
@@ -625,6 +621,7 @@ def test_approved_qualifier_merge_keeps_highest_score_and_deterministic_tie(
             "doc_id": "DOC-A",
             "context": "indication",
             "species": ("NCBITaxon:9606",),
+            "citable": True,
             "qualifiers": {"sex_text": "men"},
             "qualifier_scores": {"sex_text": (0.8, "men")},
             "model": "",
@@ -635,6 +632,7 @@ def test_approved_qualifier_merge_keeps_highest_score_and_deterministic_tie(
             "doc_id": "DOC-B",
             "context": "indication",
             "species": ("NCBITaxon:9606",),
+            "citable": True,
             "qualifiers": {"sex_text": "women"},
             "qualifier_scores": {"sex_text": (0.9, "women")},
             "model": "",
@@ -645,6 +643,7 @@ def test_approved_qualifier_merge_keeps_highest_score_and_deterministic_tie(
             "doc_id": "DOC-C",
             "context": "indication",
             "species": ("NCBITaxon:9606",),
+            "citable": True,
             "qualifiers": {"sex_text": "adults"},
             "qualifier_scores": {"sex_text": (0.9, "adults")},
             "model": "",
@@ -668,6 +667,7 @@ def test_approved_aggregation_handles_empty_observations_and_upgrades_model(
         "context": "indication",
         "species": ("NCBITaxon:9606",),
         "qualifiers": {},
+        "citable": True,
         "model": "indication",
         "model_score": 0.2,
     }
@@ -677,6 +677,7 @@ def test_approved_aggregation_handles_empty_observations_and_upgrades_model(
         "context": "indication",
         "species": ("NCBITaxon:9606",),
         "qualifiers": {},
+        "citable": True,
         "model": "contraindication",
         "model_score": 0.9,
     }
@@ -844,12 +845,7 @@ def test_general_mined_mention_does_not_cite_specific_candidate() -> None:
     ner = DiseaseNER(gazetteer={"pain": "disease"})
     disease_map = {"pain": {"curie": "MONDO:0020528", "name": "pain", "category": "Disease"}}
     rows = build_approved_treats_rows(_cases("Pain of skin"), ev, _MAPPING, disease_map, ner=ner)
-    assert len(rows) == 1
-    row = rows[0]
-    assert row["object_text"] == "Pain of skin"
-    assert row["FDA_regulatory_approvals"] == "NDA012345"
-    assert row["supporting_spl_evidence"] == ""
-    assert row["edge_evidence"] == ""
+    assert rows == []
 
 
 def test_exact_mined_mention_cites_its_own_spl() -> None:

@@ -24,6 +24,7 @@ from dakp_pipeline.assertions.approved_treats import (
     build_approved_treats_rows,
 )
 from dakp_pipeline.assertions.evidence import DailyMedEvidence
+from dakp_pipeline.assertions.observed_uses import ApprovedTreatsIndex, build_observed_use_rows
 from dakp_pipeline.ner.ner import DiseaseNER
 
 # --- _subject_for_sets: singleton adoption + fallthrough ------------------------
@@ -383,9 +384,8 @@ def test_candidate_kept_via_verbatim_substring_match() -> None:
     )
 
 
-def test_candidate_kept_via_dictionary_curie_match_with_different_surface_form() -> None:
-    # The section names the same concept under a different surface form: the CURIE match (not a
-    # verbatim mention) corroborates the candidate.
+def test_dictionary_curie_equality_alone_does_not_establish_approval() -> None:
+    # This dictionary cannot distinguish exact synonyms from broader substring matches.
     disease_map = {
         "hypercholesterolemia": {
             "curie": "MONDO:0005154",
@@ -402,7 +402,7 @@ def test_candidate_kept_via_dictionary_curie_match_with_different_surface_form()
     rows = build_approved_treats_rows(
         _cases("hypercholesterolemia"), ev, {"12345": {"EXAMPLESTATIN"}}, disease_map
     )
-    assert [row["object_text"] for row in rows] == ["hypercholesterolemia"]
+    assert rows == []
 
 
 def test_candidate_kept_via_normalized_text_equality_without_curie() -> None:
@@ -508,13 +508,13 @@ def test_candidate_dropped_when_condition_named_only_in_efficacy_disclaimer() ->
             "NESINA is indicated as an adjunct to diet and exercise to improve glycemic "
             "control in adults with type 2 diabetes mellitus. "
             "Limitations of Use: Should not be used in patients with type 1 diabetes mellitus.",
-            True,
+            False,
             id="alogliptin-type-1",
         ),
         pytest.param(
             "status asthmaticus",
             "Limitations of Use: Not for relief of acute bronchospasm or status asthmaticus.",
-            True,
+            False,
             id="benralizumab-status-asthmaticus",
         ),
         pytest.param(
@@ -590,22 +590,112 @@ def test_ner_mention_mined_only_from_a_disclaimer_sentence_does_not_corroborate(
     assert rows == []
 
 
-def test_broad_dictionary_support_retains_row_without_citation(
+def test_broad_dictionary_support_cannot_assert_treats(
     disease_map: dict[str, dict[str, str]],
 ) -> None:
-    """A broad dictionary hit may preserve the historical assertion but cannot cite the SPL."""
     ev = _supported_evidence("Indicated for the management of pain.")
     rows = build_approved_treats_rows(
         _cases("Pain of skin"), ev, {"12345": {"EXAMPLESTATIN"}}, disease_map
     )
-    assert len(rows) == 1
-    row = rows[0]
+    assert rows == []
+
+
+@pytest.mark.parametrize("prefix", ["NDA", "ANDA", "BLA"])
+@pytest.mark.parametrize("with_ner", [False, True], ids=["lexical", "ner"])
+def test_only_application_with_object_specific_support_contributes(
+    prefix: str, with_ner: bool, disease_map: dict[str, dict[str, str]]
+) -> None:
+    ev = DailyMedEvidence(
+        approval_sets={"22304": {"SET-GENERIC"}, "12345": {"SET-SKIN"}},
+        approval_display={"22304": f"{prefix}022304", "12345": "NDA012345"},
+        active_ingredients_by_set={
+            "SET-SKIN": [("TAPENTADOL", "UNII:SKIN")],
+            "SET-GENERIC": [("TAPENTADOL", "UNII:GENERIC")],
+        },
+        indication_docs={
+            "SET-SKIN": [("SET-SKIN#34067-9", "Indicated for pain of skin.")],
+            "SET-GENERIC": [("SET-GENERIC#34067-9", "Indicated for severe pain in adults.")],
+        },
+    )
+    cases = pl.DataFrame(
+        {
+            "nda": ["022304", "012345"],
+            "indication": ["Pain of skin", "Pain of skin"],
+            "drugname": ["TAPENTADOL", "TAPENTADOL"],
+            "source_record_id": ["report-generic", "report-skin"],
+        }
+    )
+    ner = DiseaseNER(gazetteer={"pain": "disease", "adults": "population"}) if with_ner else None
+    [row] = build_approved_treats_rows(
+        cases, ev, {"12345": {"TAPENTADOL"}, "22304": {"TAPENTADOL"}}, disease_map, ner=ner
+    )
     assert row["object_text"] == "Pain of skin"
+    assert row["subject_curie"] == "UNII:SKIN"
     assert row["FDA_regulatory_approvals"] == "NDA012345"
-    assert row["supporting_spl_sets"] == ""
-    assert row["supporting_spl_documents"] == ""
-    assert row["supporting_spl_evidence"] == ""
-    assert row["edge_evidence"] == ""
+    assert row["supporting_faers_records"] == "report-skin"
+    assert row["population_context_text"] == ""
+    assert row["edge_evidence"] == "dailymed:SET-SKIN"
+
+
+def test_subject_identity_comes_from_the_cited_set(disease_map: dict[str, dict[str, str]]) -> None:
+    ev = _supported_evidence("Indicated for pain.", second_set_text="Indicated for pain of skin.")
+    ev.active_ingredients_by_set["SET-A"] = [("Uncited ingredient", "UNII:UNCITED")]
+    [row] = build_approved_treats_rows(
+        _cases("Pain of skin"), ev, {"12345": {"EXAMPLESTATIN"}}, disease_map
+    )
+    assert row["subject_text"] == "Examplestatin"
+    assert row["edge_evidence"] == "dailymed:SET-B"
+
+
+@pytest.mark.parametrize(
+    ("label", "expected"),
+    [
+        ("Indicated for severe acute pain.", False),
+        ("Indicated for pain of skinning.", False),
+        ("Indicated for pain. Not indicated for pain of skin.", False),
+        ("Indicated for diagnostic imaging of pain of skin.", False),
+        ("Indicated for acute pain. Should not be used in patients with pain of skin.", False),
+        ("Indicated for acute pain. Not for the treatment of pain of skin.", False),
+        ("The efficacy in pain of skin has not been established.", False),
+        ("Indicated for pain of\nskin.", False),
+        ("Indicated for PAIN OF SKIN.", True),
+        ("Indicated for pain-of-skin.", True),
+        ("Not indicated for pain of skin. Indicated for pain of skin in adults.", True),
+    ],
+)
+def test_tapentadol_citation_requires_word_bounded_positive_support(
+    label: str, expected: bool, disease_map: dict[str, dict[str, str]]
+) -> None:
+    sets = {f"SET-{i}": [(f"SET-{i}#34067-9", label)] for i in range(7)}
+    ev = DailyMedEvidence(
+        approval_sets={"22304": set(sets)},
+        approval_display={"22304": "NDA022304"},
+        indication_docs=sets,
+    )
+    cases = pl.DataFrame(
+        {
+            "nda": ["022304"],
+            "indication": ["Pain of skin"],
+            "drugname": ["TAPENTADOL"],
+            "primaryid": ["123"],
+            "source_record_id": ["tapentadol-report-123"],
+        }
+    )
+    rows = build_approved_treats_rows(cases, ev, {"22304": {"TAPENTADOL"}}, disease_map)
+    approved = ApprovedTreatsIndex.from_frame(pl.DataFrame(rows))
+    [observed] = build_observed_use_rows(cases, disease_map, approved_pairs=approved)
+    assert observed["predicate"] == "biolink:applied_to_treat"
+    assert observed["number_of_cases"] == "1"
+    assert observed["supporting_faers_records"] == "tapentadol-report-123"
+    if expected:
+        assert approved.is_approved("tapentadol", "pain of skin", ["NDA022304"])
+        [row] = rows
+        assert row["object_text"] == "Pain of skin"
+        assert row["FDA_regulatory_approvals"] == "NDA022304"
+        assert row["edge_evidence"].split("|") == [f"dailymed:{key}" for key in sets]
+    else:
+        assert rows == []
+        assert observed["clinical_approval_status"] == "off_label_use"
 
 
 def test_each_original_object_cites_only_its_own_mined_spl(

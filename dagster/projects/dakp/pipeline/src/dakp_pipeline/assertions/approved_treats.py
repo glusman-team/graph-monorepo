@@ -28,12 +28,12 @@ An approved-treats row requires an **NDA-bearing drug-indication pair** that sat
    no supporting label are dropped (``dropped_no_label_term_support``) — the legacy
    ``supportInDailyMed`` gate (``ref/legacy/bin/drug2indi2kg.py``).
 
-Rule 4 decides whether an FDA/FAERS-derived assertion is retained. The final DailyMed
-``publications`` provenance is narrower: an SPL set/document is cited only when the asserted
-object surface form was mined from that same SPL section, or occurs there verbatim as a
-word-bounded entity mention. Broad dictionary CURIE equality and general-to-specific NER
-containment may preserve the historical assertion, but they do not make a label a citation
-for the row's original object (issue #56).
+Rule 4 locates relevant sections. An FDA/FAERS candidate becomes an approved assertion only
+when a positive sentence in one of those sections contains the asserted original object's
+normalized surface form. Only those sentences contribute approvals, ``publications``, or
+qualifiers. Broad dictionary CURIE equality and general-to-specific NER containment alone
+cannot establish approval for the original object (issue #56). FAERS reports without this
+support remain inputs to the separate observed-use family.
 
 Candidate drug-indication pairs come from **FAERS** (``cases.parquet`` rows carrying an NDA +
 indication) — the primary source, wired into this stage by the DAG. Placeholder/usage-context
@@ -202,7 +202,9 @@ _SMPC_KEY_PREFIX = "smpc:"
 #: saying the drug does NOT treat it, so the sentence must not corroborate a treats candidate
 #: (NCATSTranslator/Feedback#1360).
 _NEGATION_CUES = re.compile(
-    r"\b(?:not indicated|not recommended|not approved|not been established)\b", re.IGNORECASE
+    r"\b(?:not indicated|not recommended|not approved|not been established"
+    r"|should not be used|not for (?:the )?(?:relief|treatment) of)\b",
+    re.IGNORECASE,
 )
 _DIAGNOSTIC_CUES = re.compile(
     r"\bdiagnostic\s+(?:imaging|evaluation|testing|use)\b|"
@@ -315,28 +317,9 @@ def _model_matches_candidate(mention: Mention, candidate_text: str) -> bool:
     return bool(mention_text and (mention_text == needle or f" {mention_text} " in f" {needle} "))
 
 
-def _mention_normalized(mention: Mention) -> str:
-    """The normalized surface form of a mined mention."""
-    return (mention.normalized or normalize_text(mention.text)).strip()
-
-
-def _candidate_surface_forms(candidate: Mapping[str, str]) -> frozenset[str]:
-    """Normalized surface forms that may make an SPL a citation for this candidate.
-
-    Only the asserted object text is used. The dictionary-derived ``object_name`` is deliberately
-    excluded: the production lexical baseline is broad, so its canonical name can be a different,
-    less specific concept than the row's original object.
-    """
-    raw = str(candidate.get("object_text", "") or "")
-    forms = {normalize_text(part) for part in raw.split("|")}
-    forms.add(normalize_text(raw))
-    return frozenset(form for form in forms if form)
-
-
-def _sentence_cites_forms(normalized_sentence: str, forms: frozenset[str]) -> bool:
-    """True when one candidate surface form occurs word-bounded in a normalized sentence."""
-    haystack = f" {normalized_sentence} "
-    return any(f" {form} " in haystack for form in forms)
+def _sentence_cites_object(normalized_sentence: str, normalized_object: str) -> bool:
+    """Require the full original wording, not a dictionary name or NER normalization."""
+    return bool(normalized_object and f" {normalized_object} " in f" {normalized_sentence} ")
 
 
 def _indication_observations(
@@ -354,7 +337,7 @@ def _indication_observations(
     or without it.
     """
     observations: list[dict[str, Any]] = []
-    citation_forms = _candidate_surface_forms(candidate)
+    normalized_object = normalize_text(candidate["object_text"])
     for set_id in sets:
         for occurrence, (doc_id, text) in enumerate(dailymed.indication_docs.get(set_id, [])):
             doc_mentions = list((mentions or {}).get((set_id, _doc_key(doc_id, occurrence)), []))
@@ -396,7 +379,9 @@ def _indication_observations(
                     _sentence_local(m, start, sentence_end, sentence) for m in sentence_mentions
                 ]
                 objects = object_mentions(local_mentions)
-                exact_model_host = [m for m in objects if _mention_normalized(m) in citation_forms]
+                exact_model_host = [
+                    m for m in objects if normalize_text(m.text) == normalized_object
+                ]
                 host = exact_model_host or [
                     m for m in objects if _model_matches_candidate(m, candidate["object_text"])
                 ]
@@ -407,11 +392,9 @@ def _indication_observations(
                 normalized_sentence = (
                     sentence_preparation.normalized_text
                     if sentence_preparation is not None
-                    else normalize_text(sentence)
+                    else normalize_text(mask_auxiliary_aids(sentence))
                 )
-                citable = bool(exact_model_host) or _sentence_cites_forms(
-                    normalized_sentence, citation_forms
-                )
+                citable = _sentence_cites_object(normalized_sentence, normalized_object)
                 qualifiers = [m for m in local_mentions if m not in objects]
                 sentence_of = lambda _mention, value=sentence: value
                 attached, qualifier_scores = (
@@ -739,6 +722,7 @@ def build_approved_treats_rows(
     dropped_no_ingredient_map = 0
     dropped_no_spl_support = 0
     dropped_no_label_term_support = 0
+    dropped_no_citable_observation = 0
     dropped_no_subject = 0
     dropped_unattributable_species = 0
     uncited_support_observations = 0
@@ -764,19 +748,26 @@ def build_approved_treats_rows(
         if not observations:
             dropped_no_label_term_support += 1
             continue
+        supported = []
+        for observation in observations:
+            if not observation["citable"]:
+                uncited_support_observations += 1
+            elif not observation["species"]:
+                # Do not default an animal label without a named species to human.
+                dropped_unattributable_species += 1
+            else:
+                supported.append(observation)
+        if not supported:
+            dropped_no_citable_observation += 1
+            continue
+        citable_sets = sorted({observation["set_id"] for observation in supported})
         subject_text, subject_curie = _subject_for_sets(
-            dailymed, support_sets, cand["fallback_subject"]
+            dailymed, citable_sets, cand["fallback_subject"]
         )
         if not subject_text:
             dropped_no_subject += 1
             continue
-        for observation in observations:
-            if not observation["species"]:
-                # Animal label naming no species in the sentence or anywhere in its mined
-                # sections: unattributable, and defaulting it to human would put an animal
-                # assertion on the human edge.
-                dropped_unattributable_species += 1
-                continue
+        for observation in supported:
             context = observation["context"]
             for species_curie in observation["species"]:
                 key = (subject_text, cand["object_text"], context, species_curie)
@@ -811,11 +802,8 @@ def build_approved_treats_rows(
                         animal_edge=dailymed.is_animal_set(observation["set_id"]),
                     )
                 )
-                if observation.get("citable", True):
-                    agg["sets"].append(observation["set_id"])
-                    agg["docs"].append(observation["doc_id"])
-                else:
-                    uncited_support_observations += 1
+                agg["sets"].append(observation["set_id"])
+                agg["docs"].append(observation["doc_id"])
                 agg["faers_source_records"].extend(cand.get("faers_source_records", []))
                 agg["faers_urls"].extend(cand.get("faers_urls", []))
                 model_score = float(observation["model_score"])
@@ -840,6 +828,7 @@ def build_approved_treats_rows(
         dropped_no_ingredient_map=dropped_no_ingredient_map,
         dropped_no_spl_support=dropped_no_spl_support,
         dropped_no_label_term_support=dropped_no_label_term_support,
+        dropped_no_citable_observation=dropped_no_citable_observation,
         dropped_no_subject=dropped_no_subject,
         dropped_unattributable_species=dropped_unattributable_species,
         uncited_support_observations=uncited_support_observations,
