@@ -7,7 +7,7 @@ LINKOUTS_WEB = sites/linkouts
 
 .PHONY: dev up test lint fmt hooks locks go-test-race dead-code-check no-dataclass-check check help typecheck
 .PHONY: docs-dev docs-build docs-test docs-format docs-check statix-check
-.PHONY: dakp-test dakp-lint
+.PHONY: dakp-test dakp-lint dakp-ner-gold dakp-ner-gold-offline
 .PHONY: linkouts-test linkouts-lint linkouts-pipeline-test linkouts-dag-test linkouts-dag-lint
 .PHONY: linkouts-worker-build linkouts-go-test linkouts-go-lint linkouts-contract-test
 .PHONY: linkouts-web-test linkouts-web-lint linkouts-web-build linkouts-check-deploy linkouts-smoke linkouts-dialyzer
@@ -76,6 +76,12 @@ dakp-test:
 
 dakp-lint:
 	cd dagster/projects/dakp && uv run ruff check src tests && uv run ruff format --check src tests
+
+dakp-ner-gold:
+	cd dagster/projects/dakp/pipeline && uv run --group ner python tests/eval/ner_gold_eval.py
+
+dakp-ner-gold-offline:
+	cd dagster/projects/dakp/pipeline && uv run python tests/eval/ner_gold_eval.py --offline
 
 # Linkouts component commands.
 linkouts-test: linkouts-pipeline-test linkouts-dag-test linkouts-go-test linkouts-web-test
@@ -147,6 +153,8 @@ help:
 	@echo "make no-dataclass-check    repository-wide ban on dataclass imports"
 	@echo "make docs-dev / docs-test  Starlight development server or full documentation checks"
 	@echo "make dakp-test             DAKP Python tests"
+	@echo "make dakp-ner-gold         exact gold spans against the production NER checkpoint"
+	@echo "make dakp-ner-gold-offline exact gold spans against the offline gazetteer"
 	@echo "make linkouts-test         all Linkouts Python, Go, and Phoenix tests"
 	@echo "make linkouts-lint         all Linkouts static checks"
 	@echo "make linkouts-contract-test cross-language byte-contract tests"

@@ -14,7 +14,16 @@ profile. FAERS uses the indications profile.
 
 ## Score and time a run
 
-From `dagster/projects/dakp/pipeline`:
+From the repository root, score against the production NER checkpoint or the
+offline gazetteer. Both commands print case-level mismatches without requiring
+a perfect score:
+
+```sh
+make dakp-ner-gold
+make dakp-ner-gold-offline
+```
+
+For a strict offline gate, run from `dagster/projects/dakp/pipeline`:
 
 ```sh
 uv run python tests/eval/ner_gold_eval.py --offline --require-perfect \
@@ -38,7 +47,8 @@ gate fails when elapsed time exceeds `--max-elapsed-seconds`. Set `--min-f1` to
 require a minimum micro F1, or `--require-perfect` for zero misses and extras.
 Any failed CLI gate exits 1 and still writes the requested report. The offline
 pytest corpus check warns on span mismatches so new gold can expose gaps without
-blocking development. Invalid fixtures and evaluator errors still fail. Use the
+blocking development. The three known approved-treats polarity regressions also
+warn instead of using xfail. Invalid fixtures and evaluator errors still fail. Use the
 strict CLI command above when you need a hard gate. The corpus is a regression
 suite, not independent clinical validation.
 
