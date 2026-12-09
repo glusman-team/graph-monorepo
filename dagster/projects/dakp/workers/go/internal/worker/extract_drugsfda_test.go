@@ -21,7 +21,7 @@ func drugsfdaFixtureRefs(t *testing.T) []ArtifactRef {
 	if err != nil || len(files) == 0 {
 		t.Fatalf("drugsfda fixtures: %v (%d)", err, len(files))
 	}
-	var refs []ArtifactRef
+	refs := make([]ArtifactRef, 0, len(files))
 	for _, f := range files {
 		abs, _ := filepath.Abs(f)
 		id, err := blake3store.HashFile(abs)
@@ -232,7 +232,7 @@ func assertDrugsFDAWarningLines(t *testing.T, lines []string, warnings []drugsfd
 }
 
 func refNames(refs []ArtifactRef) []string {
-	var out []string
+	out := make([]string, 0, len(refs))
 	for _, r := range refs {
 		out = append(out, filepath.Base(r.URI))
 	}

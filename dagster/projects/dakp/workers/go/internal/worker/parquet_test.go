@@ -30,7 +30,7 @@ func readBack(t *testing.T, path string) ([]string, [][]string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cols []string
+	cols := make([]string, 0, len(pf.Schema().Columns()))
 	for _, colPath := range pf.Schema().Columns() {
 		cols = append(cols, colPath[len(colPath)-1])
 	}

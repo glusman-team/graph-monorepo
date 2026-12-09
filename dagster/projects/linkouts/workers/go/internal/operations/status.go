@@ -111,7 +111,7 @@ func (r StatusReport) ValidateIntegrity() error {
 		return fmt.Errorf("unsupported pool index schema %q", r.PoolIndexSchema)
 	}
 	if r.Stats.Items >= 0 && r.EdgeDocuments < 0 {
-		return fmt.Errorf("store has fewer documents than the reserved pool documents")
+		return errors.New("store has fewer documents than the reserved pool documents")
 	}
 	for _, kg := range r.KnowledgeGraphs {
 		for _, release := range kg.Releases {

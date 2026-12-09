@@ -417,17 +417,17 @@ def _check_edge(
         seen_ids.add(edge_id)
 
     # Required scalar fields (id already handled above).
-    for field_name in ("subject", "predicate", "object", "knowledge_level", "agent_type"):
-        if not _as_str(edge.get(field_name)):
-            problems.append(
-                ContractProblem(
-                    code=MISSING_EDGE_FIELD,
-                    entity_kind="edge",
-                    entity_id=entity_id,
-                    field=field_name,
-                    message=f"edge {entity_id} missing required field: {field_name}",
-                )
-            )
+    problems.extend(
+        ContractProblem(
+            code=MISSING_EDGE_FIELD,
+            entity_kind="edge",
+            entity_id=entity_id,
+            field=field_name,
+            message=f"edge {entity_id} missing required field: {field_name}",
+        )
+        for field_name in ("subject", "predicate", "object", "knowledge_level", "agent_type")
+        if not _as_str(edge.get(field_name))
+    )
     if not _category_set(edge):
         problems.append(
             ContractProblem(

@@ -73,13 +73,13 @@ An intentional format change must update both languages, review the byte diff, a
 
 ## Quality gates
 
-Pre-commit runs whitespace/metadata checks, secret scanning, Ruff, module-aware Go formatting, project-aware Mix formatting, Prettier, and Nix formatting. Pre-push adds recursive locks, both Go race suites, Python/Go/Nix/JS dead-code analysis, affected Nx tests/lint, Dialyzer, Actionlint, ShellCheck, deployment checks, and flake evaluation.
+Pre-commit runs whitespace/metadata checks, secret scanning, Ruff, module-aware Go formatting, project-aware Mix formatting, Prettier, and Nix formatting. Pre-push adds recursive locks, both Go race suites, Python/Go/Nix/JS dead-code analysis, affected Nx tests/lint, Oxlint correctness/performance checks, statix Nix checks, Dialyzer, Actionlint, ShellCheck, deployment checks, and flake evaluation.
 
 `make dead-code-check` runs Vulture over production Python, `deadcode` over both Go modules, `deadnix` over every tracked Nix file, and `knip` over the npm-managed JS/TS tree (requires `npm ci` first). Exceptions in `scripts/check_dead_code.py` are limited to name-dispatched Dagster acquisition handlers and documented cross-language or streaming test oracles; `knip.jsonc` documents its own entries for asset files only esbuild/Tailwind can see. Prefer deleting unused code or moving a test helper into a test file over adding an exception.
 
 CI uses tested path detection and shared-contract fan-out. Writer changes exercise the reader and integration; reader changes exercise the writer goldens. `CI Required` is the aggregate branch-protection status. Go, Hex, and npm vulnerability scans are blocking; do not add permanent `continue-on-error`.
 
-Formatting: Ruff line length 100, `golangci-lint fmt`, `mix format`, strict Credo, Prettier, and nixfmt-tree. User-facing text is ASCII. Use conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+Linting and formatting: Ruff includes the `PERF` family and uses line length 100; Go enables `fatcontext`, `perfsprint`, and `prealloc` alongside `golangci-lint fmt`; standalone JS/TS uses Oxlint correctness and performance rules; Nix uses statix and nixfmt-tree. Phoenix uses `mix format` and strict Credo. Documentation uses Prettier. User-facing text is ASCII. Use conventional commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
 
 The npm overrides for Nx's `minimatch` and `undici` are security fixes. Remove them only after upstream dependencies resolve to patched versions and clean `npm audit`, Nx tests, and cache checks pass.
 

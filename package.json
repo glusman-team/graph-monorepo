@@ -9,6 +9,9 @@
   "scripts": {
     "test": "nx run-many -t test --parallel=8",
     "lint": "nx run-many -t lint --parallel=8",
+    "lint:js": "npm run lint:js:docs && npm run lint:js:web",
+    "lint:js:docs": "oxlint --threads=4 sites/docs/astro.config.mjs sites/docs/scripts sites/docs/src/content.config.ts",
+    "lint:js:web": "oxlint --threads=4 sites/linkouts/assets/js",
     "graph": "nx graph",
     "affected": "nx affected -t test lint --parallel=8",
     "docs:dev": "npm run dev --workspace @graph-monorepo/docs",
@@ -19,12 +22,13 @@
     "docs:verify": "npm run verify --workspace @graph-monorepo/docs"
   },
   "devDependencies": {
-    "@naxodev/gonx": "^5.0.0",
-    "knip": "6.46.0",
-    "nx": "24.0.6"
+    "@naxodev/gonx": "^5.0.2",
+    "knip": "6.52.0",
+    "nx": "24.1.1",
+    "oxlint": "1.97.0"
   },
   "overrides": {
-    "minimatch": "11.0.4",
+    "minimatch": "11.0.12",
     "nx": {
       "undici": "7.30.2"
     }

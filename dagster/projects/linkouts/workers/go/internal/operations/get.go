@@ -3,7 +3,6 @@ package operations
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"sort"
 
 	"github.com/glusman-team/graph-monorepo/dagster/projects/linkouts/workers/go/internal/codec"
@@ -88,7 +87,7 @@ func versionSummaries(blob *codec.Blob) ([]VersionSummary, error) {
 		entry := blob.Versions[key]
 		kind := "full"
 		if !entry.IsFull() {
-			kind = fmt.Sprintf("delta <- %s", entry.Base)
+			kind = "delta <- " + entry.Base
 		}
 		doc, err := blob.Resolve(key)
 		if err != nil {
