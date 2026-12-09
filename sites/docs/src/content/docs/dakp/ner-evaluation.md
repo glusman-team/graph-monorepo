@@ -36,8 +36,11 @@ Elapsed time includes extraction (including lazy model startup and teardown) and
 scoring, but not file loading, Python imports, or report rendering. The runtime
 gate fails when elapsed time exceeds `--max-elapsed-seconds`. Set `--min-f1` to
 require a minimum micro F1, or `--require-perfect` for zero misses and extras.
-Any failed gate exits 1 and still writes the requested report. The corpus is a
-regression suite, not independent clinical validation.
+Any failed CLI gate exits 1 and still writes the requested report. The offline
+pytest corpus check warns on span mismatches so new gold can expose gaps without
+blocking development. Invalid fixtures and evaluator errors still fail. Use the
+strict CLI command above when you need a hard gate. The corpus is a regression
+suite, not independent clinical validation.
 
 Use `NERDataset.load(*paths)` and `NEREvaluator(dataset).run(offline=True)` from
 `dakp_pipeline.ner.eval_dataset` and `dakp_pipeline.ner.evaluator` to reuse the

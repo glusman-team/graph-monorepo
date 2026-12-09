@@ -142,6 +142,64 @@ def test_pass3_warnings_section_hard_trigger_accepted(tmp_path: Path) -> None:
     )
 
 
+def test_adapalene_warning_does_not_make_acne_a_contraindication(tmp_path: Path) -> None:
+    # DailyMed 42c1c354-2c00-4bc2-bbd3-a5dd5ff9a208: the prohibition applies to damaged
+    # skin, not to acne, which appears later in a separate warning about expected worsening.
+    sections = _sections(
+        tmp_path,
+        [
+            ("SET-A", "SET-A#34067-9", "34067-9", "For the treatment of acne"),
+            (
+                "SET-A",
+                "SET-A#34071-1",
+                WARNINGS_LOINC,
+                "Do not use on damaged skin (cuts, abrasions, eczema, sunburn). "
+                "When using this product, during the early weeks of use, your acne may appear "
+                "to worsen before it improves (this is normal).",
+            ),
+        ],
+    )
+    ingredients = _ingredients(tmp_path, [("active", "SET-A", "ADAPALENE", "UNII:X")])
+    ner = DiseaseNER(gazetteer={"acne": "disease", "eczema": "disease"})
+    objects = {
+        row["object_text"].casefold()
+        for row in build_contraindication_rows([sections, ingredients], ner)
+    }
+    assert "acne" not in objects
+
+
+def test_methotrexate_pregnancy_restriction_does_not_ban_arthritis(tmp_path: Path) -> None:
+    # DailyMed 02862eb3-5508-4ea9-99fb-262551b6beeb, boxed warning.
+    sections = _sections(
+        tmp_path,
+        [
+            (
+                "SET-A",
+                "SET-A#34066-1",
+                BOXED_WARNING_LOINC,
+                "Pregnant women with psoriasis or rheumatoid arthritis should not receive methotrexate.",
+            )
+        ],
+    )
+    ingredients = _ingredients(tmp_path, [("active", "SET-A", "METHOTREXATE", "UNII:X")])
+    ner = DiseaseNER(gazetteer={"psoriasis": "disease", "rheumatoid arthritis": "disease"})
+    rows = build_contraindication_rows([sections, ingredients], ner)
+    # A diagnosis alone must not become a contraindication for patients of any population.
+    assert not [
+        row["object_text"]
+        for row in rows
+        if row["object_text"].casefold() in {"psoriasis", "rheumatoid arthritis"}
+        and not any(
+            "pregnan" in row.get(field, "").casefold()
+            for field in (
+                "population_context_text",
+                "temporal_context_text",
+                "disease_context_text",
+            )
+        )
+    ]
+
+
 def test_pass3_soft_language_rejected(tmp_path: Path) -> None:
     """Soft caution prose in a warning section is NOT promoted to a contraindication edge."""
     sections = _sections(
