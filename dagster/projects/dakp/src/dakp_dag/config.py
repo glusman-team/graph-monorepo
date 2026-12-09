@@ -217,6 +217,7 @@ class ReleaseSettings(BaseModel):
     gpu_max_used_mib: int = 1024
     gpu_gate_hours: int = 24
     min_free_gb: float = 100.0
+    retention_days: float = 7.0
     hf_repo_id: str = "SkyeAv/drug-approvals-kp"
     github_repo: str = "glusman-team/graph-monorepo"
     repo_root: Path = PROJECT_ROOT.parents[2]
@@ -235,6 +236,7 @@ def release_settings() -> ReleaseSettings:
         gpu_max_used_mib=_env_int("DAKP_GPU_MAX_USED_MIB", 1024),
         gpu_gate_hours=_env_int("DAKP_GPU_GATE_HOURS", 24),
         min_free_gb=_env_float("DAKP_MIN_FREE_GB", 100.0) or 0.0,
+        retention_days=_env_float("DAKP_RETENTION_DAYS", 7.0) or 0.0,
         hf_repo_id=os.environ.get("DAKP_HF_REPO_ID", "SkyeAv/drug-approvals-kp"),
         github_repo=os.environ.get("DAKP_GITHUB_REPO", "glusman-team/graph-monorepo"),
         repo_root=_env_path("DAKP_REPO_ROOT", PROJECT_ROOT.parents[2]),
