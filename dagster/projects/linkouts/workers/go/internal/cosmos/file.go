@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -33,7 +34,7 @@ var _ Store = (*FileStore)(nil)
 // OpenFile loads an existing NDJSON file if present and opens it for appending.
 func OpenFile(path string, budget ratelimit.Budget) (*FileStore, error) {
 	if path == "" {
-		return nil, fmt.Errorf("file store needs a path")
+		return nil, errors.New("file store needs a path")
 	}
 	if budget == nil {
 		budget = ratelimit.NewUnlimited()
@@ -294,7 +295,7 @@ func (s *FileStore) Count() int {
 // append writes one line and updates the in-memory index. Caller holds the write lock.
 func (s *FileStore) append(ctx context.Context, d Doc) error {
 	if d.ID == "" {
-		return fmt.Errorf("document has no id")
+		return errors.New("document has no id")
 	}
 	if d.Blob == "" {
 		return fmt.Errorf("%s: empty blob", d.ID)

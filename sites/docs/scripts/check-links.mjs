@@ -8,13 +8,13 @@ const base = "/graph-monorepo";
 
 async function filesBelow(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
-  const files = [];
-  for (const entry of entries) {
-    const target = path.join(directory, entry.name);
-    if (entry.isDirectory()) files.push(...(await filesBelow(target)));
-    else files.push(target);
-  }
-  return files;
+  const files = await Promise.all(
+    entries.map(async (entry) => {
+      const target = path.join(directory, entry.name);
+      return entry.isDirectory() ? filesBelow(target) : [target];
+    }),
+  );
+  return files.flat();
 }
 
 async function exists(target) {
@@ -27,11 +27,15 @@ async function exists(target) {
 
 const files = await filesBelow(dist);
 const htmlFiles = files.filter((file) => file.endsWith(".html"));
+const htmlByFile = new Map(
+  await Promise.all(
+    htmlFiles.map(async (htmlFile) => [htmlFile, await readFile(htmlFile, "utf8")]),
+  ),
+);
 const errors = [];
 let checkedLinks = 0;
 
-for (const htmlFile of htmlFiles) {
-  const html = await readFile(htmlFile, "utf8");
+for (const [htmlFile, html] of htmlByFile) {
   for (const match of html.matchAll(/\s(?:href|src)=["']([^"']+)["']/g)) {
     const raw = match[1].replaceAll("&amp;", "&");
     if (/^(?:[a-z]+:|\/\/)/i.test(raw) || raw.startsWith("#")) continue;
@@ -63,6 +67,7 @@ for (const htmlFile of htmlFiles) {
         : [path.join(target, "index.html"), `${target}.html`];
     let resolved = null;
     for (const candidate of candidates) {
+      // oxlint-disable-next-line no-await-in-loop -- Candidate order defines extensionless URL resolution.
       if (await exists(candidate)) {
         resolved = candidate;
         break;
@@ -75,7 +80,13 @@ for (const htmlFile of htmlFiles) {
     }
 
     if (fragment && resolved.endsWith(".html")) {
-      const targetHtml = await readFile(resolved, "utf8");
+      const targetHtml = htmlByFile.get(resolved);
+      if (targetHtml === undefined) {
+        errors.push(
+          `${path.relative(dist, htmlFile)}: fragment target is outside the generated site ${raw}`,
+        );
+        continue;
+      }
       const ids = new Set(
         [...targetHtml.matchAll(/\sid=["']([^"']+)["']/g)].map((entry) => entry[1]),
       );
@@ -98,16 +109,20 @@ for (const text of [
   if (!homepage.includes(text)) errors.push(`index.html: missing intent route ${text}`);
 }
 
-for (const required of [
+const requiredOutputs = [
   "404.html",
   "dakp/index.html",
   "linkouts/index.html",
   "linkouts/operations/upload/index.html",
   "linkouts/display/config-reference/index.html",
   "pagefind/pagefind.js",
-]) {
-  if (!(await exists(path.join(dist, required)))) errors.push(`missing build output ${required}`);
-}
+];
+const outputPresence = await Promise.all(
+  requiredOutputs.map((required) => exists(path.join(dist, required))),
+);
+requiredOutputs.forEach((required, index) => {
+  if (!outputPresence[index]) errors.push(`missing build output ${required}`);
+});
 
 if (htmlFiles.length < 18)
   errors.push(`expected at least 18 HTML pages, found ${htmlFiles.length}`);

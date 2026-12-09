@@ -6,7 +6,7 @@ LINKOUTS_GO = $(LINKOUTS)/workers/go
 LINKOUTS_WEB = sites/linkouts
 
 .PHONY: dev up test lint fmt hooks locks go-test-race dead-code-check no-dataclass-check check help typecheck
-.PHONY: docs-dev docs-build docs-test docs-format docs-check
+.PHONY: docs-dev docs-build docs-test docs-format docs-check statix-check
 .PHONY: dakp-test dakp-lint
 .PHONY: linkouts-test linkouts-lint linkouts-pipeline-test linkouts-dag-test linkouts-dag-lint
 .PHONY: linkouts-worker-build linkouts-go-test linkouts-go-lint linkouts-contract-test
@@ -47,7 +47,7 @@ dead-code-check:
 no-dataclass-check:
 	python3 scripts/check_no_dataclasses.py
 
-check: lint typecheck test go-test-race dead-code-check no-dataclass-check docs-test linkouts-check-deploy
+check: lint typecheck test go-test-race dead-code-check no-dataclass-check docs-test linkouts-check-deploy statix-check
 
 # Documentation (Astro Starlight + Pagefind).
 docs-dev:
@@ -66,6 +66,9 @@ docs-check:
 	npm run docs:format:check
 
 docs-verify: docs-test
+
+statix-check:
+	statix check .
 
 # DAKP component commands.
 dakp-test:
@@ -138,6 +141,7 @@ help:
 	@echo "make typecheck            dialyzer type checking for the Phoenix reader"
 	@echo "make check                 offline aggregate verification"
 	@echo "make locks                 recursive uv/npm/Go/Mix lock checks"
+	@echo "make statix-check          Nix anti-pattern checks"
 	@echo "make go-test-race          race suites in every independent Go module"
 	@echo "make dead-code-check       Python, Go, Nix, and JS unused-code gates"
 	@echo "make no-dataclass-check    repository-wide ban on dataclass imports"

@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -195,19 +196,19 @@ func (m StageManifest) ValidateForPublication() error {
 		return fmt.Errorf("invalid staging digest %q", m.Digest)
 	}
 	if !m.Complete {
-		return fmt.Errorf("staged release is incomplete")
+		return errors.New("staged release is incomplete")
 	}
 	if m.Filtered {
-		return fmt.Errorf("filtered or diagnostic staging cannot be published")
+		return errors.New("filtered or diagnostic staging cannot be published")
 	}
 	if m.Failed != 0 {
 		return fmt.Errorf("staged release has %d failed edges", m.Failed)
 	}
 	if m.Edges == 0 {
-		return fmt.Errorf("staged release contains no edges")
+		return errors.New("staged release contains no edges")
 	}
 	if m.Sampled == 0 {
-		return fmt.Errorf("staged release has no random-pool sample")
+		return errors.New("staged release has no random-pool sample")
 	}
 	if len(m.Store) <= len("file:") || m.Store[:len("file:")] != "file:" {
 		return fmt.Errorf("staged manifest requires file:<path>, got %q", m.Store)
@@ -264,25 +265,25 @@ func (r LoadReport) ValidateComplete() error {
 		return fmt.Errorf("unsupported load schema %q", r.SchemaVersion)
 	}
 	if r.Key == "" {
-		return fmt.Errorf("load report requires a release key")
+		return errors.New("load report requires a release key")
 	}
 	if r.Store == "mem://" || r.Store == "" {
-		return fmt.Errorf("load report requires a persistent store")
+		return errors.New("load report requires a persistent store")
 	}
 	if r.Failed != 0 {
 		return fmt.Errorf("load has %d failed documents", r.Failed)
 	}
 	if r.Edges == 0 {
-		return fmt.Errorf("load processed no edges")
+		return errors.New("load processed no edges")
 	}
 	if r.Versions == 0 {
-		return fmt.Errorf("load wrote no version metadata")
+		return errors.New("load wrote no version metadata")
 	}
 	if r.Sampled == 0 {
-		return fmt.Errorf("load wrote no random-pool sample")
+		return errors.New("load wrote no random-pool sample")
 	}
 	if r.BlobBytes == 0 {
-		return fmt.Errorf("load wrote no documents")
+		return errors.New("load wrote no documents")
 	}
 	return nil
 }
@@ -297,7 +298,7 @@ type OperationReport struct {
 
 func RefForFile(path, mediaType string) (ArtifactRef, error) {
 	if path == "" {
-		return ArtifactRef{}, fmt.Errorf("artifact path is required")
+		return ArtifactRef{}, errors.New("artifact path is required")
 	}
 	absolute, err := filepath.Abs(path)
 	if err != nil {
@@ -330,7 +331,7 @@ func StagingDir(workdir, digest string) (string, error) {
 
 func writeJSONAtomic(path string, value any) error {
 	if path == "" {
-		return fmt.Errorf("JSON output path is required")
+		return errors.New("JSON output path is required")
 	}
 	raw, err := json.MarshalIndent(value, "", "  ")
 	if err != nil {
@@ -342,7 +343,7 @@ func writeJSONAtomic(path string, value any) error {
 
 func writeBytesAtomic(path string, raw []byte) error {
 	if path == "" {
-		return fmt.Errorf("output path is required")
+		return errors.New("output path is required")
 	}
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -391,7 +392,7 @@ func decodeStrict(raw []byte, target any) error {
 	var extra any
 	if err := decoder.Decode(&extra); err != io.EOF {
 		if err == nil {
-			return fmt.Errorf("multiple JSON values are not allowed")
+			return errors.New("multiple JSON values are not allowed")
 		}
 		return err
 	}
