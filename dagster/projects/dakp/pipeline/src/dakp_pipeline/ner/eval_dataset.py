@@ -11,7 +11,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 CaseSource = Literal["dailymed", "faers"]
 ObjectType = Literal["Disease", "PhenotypicFeature"]
 NonBlank = Annotated[str, StringConstraints(pattern=r"\S")]
-DAILYMED_LOINCS = frozenset({"34066-1", "34070-3"})
+DAILYMED_LOINCS = frozenset({"34066-1", "34067-9", "34070-3"})
 
 
 class Annotation(BaseModel):
@@ -42,7 +42,7 @@ class NERCase(BaseModel):
 
     id: NonBlank
     source: CaseSource
-    loinc: Literal["34066-1", "34070-3"] | None = None
+    loinc: Literal["34066-1", "34067-9", "34070-3"] | None = None
     text: NonBlank
     mentions: tuple[Annotation, ...]
     origin: NonBlank | None = None

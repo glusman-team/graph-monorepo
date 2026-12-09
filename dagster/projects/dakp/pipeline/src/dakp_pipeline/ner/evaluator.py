@@ -154,13 +154,19 @@ def _case_metrics(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def _extract_predictions(cases: Sequence[NERCase], *, offline: bool) -> dict[str, list[Prediction]]:
     """Run the two pipeline profiles and return object mentions keyed by case id."""
     predictions: dict[str, list[Prediction]] = {}
-    for source in ("dailymed", "faers"):
-        selected = [case for case in cases if case.source == source]
+    contraindications, indications = [], []
+    for case in cases:
+        if case.source == "dailymed" and case.loinc != "34067-9":
+            contraindications.append(case)
+        else:
+            indications.append(case)
+
+    for selected, factory in (
+        (contraindications, DiseaseNER.for_contraindications),
+        (indications, DiseaseNER.for_indications),
+    ):
         if not selected:
             continue
-        factory = (
-            DiseaseNER.for_contraindications if source == "dailymed" else DiseaseNER.for_indications
-        )
         with factory(offline=offline) as ner:
             batches = [ner.extract(case.text) for case in selected]
         for case, mentions in zip(selected, batches, strict=True):
