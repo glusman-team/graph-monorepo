@@ -51,6 +51,27 @@ def test_empty_frame_yields_no_rows(disease_map: dict[str, dict[str, str]]) -> N
     assert build_observed_use_rows(cases, disease_map) == []
 
 
+def test_diagnostic_procedures_are_not_observed_treatment_objects() -> None:
+    """Issue #79: FAERS procedures are not diseases, while prevention and disease phrases survive."""
+    cases = pl.DataFrame(
+        {
+            "primaryid": ["1", "2", "3", "4", "5"],
+            "drugname": ["DrugX"] * 5,
+            "indication": [
+                "magnetic resonance imaging",
+                "surgery",
+                "blood pressure",
+                "Migraine prophylaxis",
+                "breast cancer",
+            ],
+        }
+    )
+
+    rows = build_observed_use_rows(cases, {})
+
+    assert [row["object_text"] for row in rows] == ["Migraine prophylaxis", "breast cancer"]
+
+
 def test_unknown_indication_falls_back_to_raw_text(disease_map: dict[str, dict[str, str]]) -> None:
     cases = pl.DataFrame({"primaryid": ["1"], "drugname": ["DrugX"], "indication": ["zzz_unknown"]})
     rows = build_observed_use_rows(cases, disease_map)
