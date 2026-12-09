@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 from datetime import datetime
 from pathlib import Path
+from types import SimpleNamespace
 from zoneinfo import ZoneInfo
 
 import dagster as dg
 import pytest
-from dakp_pipeline.io.artifact_store import ArtifactStore
+from dakp_pipeline.io.artifact_store import ArtifactStore, PruneReport
 from dakp_pipeline.io.manifests import SourceBlock
 from dakp_pipeline.paths import Workdir
 from dakp_pipeline.release.delta import (
@@ -21,22 +22,113 @@ from dakp_pipeline.release.delta import (
 from dakp_pipeline.release.gpu import GPUDevice, GPUStatus
 from dakp_pipeline.release.preflight import PreflightReport
 from dakp_pipeline.release.state import ReleaseState, SourceFingerprint, state_path, write_state
+from dakp_pipeline.sources.dailymed import write_refs_manifest
 
 from dakp_dag import assets, automation, refsio, release
 from dakp_dag.automation import weekly_release_schedule
+from dakp_dag.config import run_config
 from dakp_dag.definitions import defs
 
 
 def test_release_check_orders_preflight_before_acquisition_and_delta() -> None:
     job = defs.resolve_job_def("dakp_release_check")
     assert "release_preflight" in {node.name for node in job.nodes}
+    assert "store_retention" in {node.name for node in job.nodes}
     for asset in release.release_acquisitions:
         deps = {dep.asset_key.to_user_string() for spec in asset.specs for dep in spec.deps}
-        assert deps == {"release_preflight"}
+        assert deps == {"store_retention"}
     delta_deps = {
         dep.asset_key.to_user_string() for spec in release.source_delta.specs for dep in spec.deps
     }
     assert delta_deps == {asset.key.to_user_string() for asset in release.release_acquisitions}
+
+
+def test_published_retention_roots_include_sentinel_and_expanded_refs(dag_env) -> None:
+    store = ArtifactStore(Workdir(root=dag_env.workdir))
+    source = dag_env.workdir / "member.txt"
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text("member", encoding="utf-8")
+    member, _ = store.ingest(source)
+    refs = write_refs_manifest(SimpleNamespace(workdir=dag_env.workdir), [member])
+    config = run_config()
+    refsio.publish_refs(config, "acquire_dailymed", [refs])
+
+    assert refsio.protected_artifact_ids(config) == {refs.blake3, member.blake3}
+
+
+def test_manual_prune_job_is_separate_and_dry_run_by_default(dag_env, monkeypatch) -> None:
+    assert {node.name for node in defs.resolve_job_def("dakp_prune_store").nodes} == {"prune_store"}
+    assert "prune_store" not in {
+        node.name for node in defs.resolve_job_def("dakp_release_check").nodes
+    }
+    calls = []
+
+    def fake_prune(self, **kwargs):
+        calls.append(kwargs)
+        return PruneReport(candidate_count=2, candidate_bytes=3 * (1 << 30))
+
+    monkeypatch.setattr(ArtifactStore, "prune", fake_prune)
+    monkeypatch.setattr(
+        release,
+        "_other_active_run_ids",
+        lambda context: pytest.fail("dry-run must not require an idle Dagster instance"),
+    )
+
+    result = defs.resolve_job_def("dakp_prune_store").execute_in_process()
+    assert result.success
+    assert calls[0]["dry_run"] is True
+    metadata = result.asset_materializations_for_node("prune_store")[0].metadata
+    assert metadata["mode"].value == "dry_run"
+    assert metadata["candidate_count"].value == 2
+    assert metadata["deleted_count"].value == 0
+
+
+def test_manual_prune_apply_requires_maintenance_confirmation(dag_env, monkeypatch) -> None:
+    monkeypatch.setattr(
+        ArtifactStore, "prune", lambda *args, **kwargs: pytest.fail("prune must not run")
+    )
+    result = defs.resolve_job_def("dakp_prune_store").execute_in_process(
+        run_config={"ops": {"prune_store": {"config": {"apply": True}}}},
+        raise_on_error=False,
+    )
+    assert not result.success
+    assert any("maintenance_confirmed" in str(event) for event in result.all_events)
+
+
+def test_manual_prune_apply_rejects_other_active_runs(dag_env, monkeypatch) -> None:
+    monkeypatch.setattr(release, "_other_active_run_ids", lambda context: ["active-run"])
+    monkeypatch.setattr(
+        ArtifactStore, "prune", lambda *args, **kwargs: pytest.fail("prune must not run")
+    )
+    result = defs.resolve_job_def("dakp_prune_store").execute_in_process(
+        run_config={
+            "ops": {"prune_store": {"config": {"apply": True, "maintenance_confirmed": True}}}
+        },
+        raise_on_error=False,
+    )
+    assert not result.success
+    assert any("active-run" in str(event) for event in result.all_events)
+
+
+def test_manual_prune_apply_is_explicit_and_reports_deletions(dag_env, monkeypatch) -> None:
+    calls = []
+
+    def fake_prune(self, **kwargs):
+        calls.append(kwargs)
+        return PruneReport(candidate_count=1, candidate_bytes=8, deleted_count=1, deleted_bytes=8)
+
+    monkeypatch.setattr(ArtifactStore, "prune", fake_prune)
+    result = defs.resolve_job_def("dakp_prune_store").execute_in_process(
+        run_config={
+            "ops": {"prune_store": {"config": {"apply": True, "maintenance_confirmed": True}}}
+        }
+    )
+    assert result.success
+    assert calls[0]["dry_run"] is False
+    metadata = result.asset_materializations_for_node("prune_store")[0].metadata
+    assert metadata["mode"].value == "apply"
+    assert metadata["deleted_count"].value == 1
+    assert metadata["deleted_gib"].value == 8 / (1 << 30)
 
 
 def test_weekly_schedule_is_friday_1700_pacific_and_deduplicated() -> None:

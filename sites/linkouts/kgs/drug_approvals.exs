@@ -166,6 +166,19 @@
     # sits, the way the legacy page kept its labelled lines to a row each.
     "approvals" => {:list, "regulatory_approvals", {:link, "self", "self"}, ", ", 3},
 
+    # Keep the default name/source/CURIE precedence, but read this population as patients.
+    "qualifier_population" =>
+      {:if, [{:present, "population_context_qualifier"}],
+       {:if, [{:present, "population_context_qualifier_name"}],
+        {:if,
+         [
+           {:matches, "population_context_qualifier_name",
+            "(?i)^black(?: - ethnic group [(]ethnic group[)])?$"}
+         ], ", in Black patients", ", in {population_name}"},
+        {:supporting, "original_population_context_qualifier", ", in ", "",
+         %{"black" => "Black patients", "black patients" => "Black patients"},
+         ", population context {population_qualifier_link}"}}},
+
     # Species context (from release 1.25.0): DAKP resolves the taxon itself, so the original_
     # log line repeats the CURIE and the readable phrase is the resolved name logged as
     # species_context_qualifier_name — a binomial with the common name in parentheses

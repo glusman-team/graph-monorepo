@@ -54,10 +54,27 @@ def load_refs(config: RunConfig, stage: str, *, producer: str | None = None) -> 
     return refs_from_dicts(json.loads(path.read_text(encoding="utf-8")))
 
 
+def protected_artifact_ids(config: RunConfig) -> set[str]:
+    """Collect published roots before pruning, including refs-file wrappers and members."""
+    from dakp_pipeline.io.refs import REFS_FILE_MEDIA_TYPE, ref_from_dict, refs_from_file
+
+    ids: set[str] = set()
+    for path in config.refs_dir.glob("*.refs.json"):
+        items = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(items, list):
+            raise TypeError(f"Expected a list of published refs: {path}")
+        for item in items:
+            ref = ref_from_dict(item)
+            ids.add(ref.blake3)
+            if ref.media_type == REFS_FILE_MEDIA_TYPE:
+                ids.update(member.blake3 for member in refs_from_file(ref.uri))
+    return ids
+
+
 def refs_metadata(refs: list) -> dict[str, object]:
     """The standard materialization metadata for a refs-producing stage."""
     rows = sum(ref.rows or 0 for ref in refs)
     return {"refs": len(refs), "rows": rows}
 
 
-__all__ = ["load_refs", "publish_refs", "refs_metadata", "refs_path"]
+__all__ = ["load_refs", "protected_artifact_ids", "publish_refs", "refs_metadata", "refs_path"]
