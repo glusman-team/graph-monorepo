@@ -122,6 +122,27 @@ def _ingredients(tmp_path: Path, rows: list[tuple[str, str, str, str]]) -> Artif
     return _ref(path)
 
 
+def test_auxiliary_aids_is_not_a_contraindication_object() -> None:
+    """The auxiliary verb is rejected even when an all-caps label has a hard trigger."""
+    text = "DO NOT USE. THIS PRODUCT AIDS IN THE PREVENTION OF DENTAL CAVITIES."
+    mention = Mention(
+        text="AIDS", start=text.index("AIDS"), end=text.index("AIDS") + 4, type="Disease", score=1.0
+    )
+
+    decision = _classify_mention(("SET-A", "DOC-A", text), mention)
+    assert not decision.accepted
+    assert decision.trigger == "auxiliary_aids"
+
+
+def test_uppercase_aids_disease_remains_a_contraindication_object() -> None:
+    text = "Do not use in patients with AIDS."
+    mention = Mention(
+        text="AIDS", start=text.index("AIDS"), end=text.index("AIDS") + 4, type="Disease", score=1.0
+    )
+
+    assert _classify_mention(("SET-A", "DOC-A", text), mention).accepted
+
+
 def test_work_item_parts_accepts_legacy_tuple() -> None:
     """The tuple-like fallback in ``_work_item_parts`` reads plain (set_id, doc_id, text) tuples."""
     assert _work_item_parts(("SET-A", "DOC-A", "text")) == ("SET-A", "DOC-A", "text")
