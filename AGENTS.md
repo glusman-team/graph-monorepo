@@ -23,8 +23,8 @@ Monorepo for ISB multiomics knowledge-graph pipelines and their reader:
 ## Build hosts
 
 - Run Go, BEAM, Dagster, Docker, integration, Nx, and test workloads on
-  `wenceslaus`, capped at four CPUs. Local (workstation) work is editing,
-  synchronization, and `gofmt` only.
+  `wenceslaus`. Local (workstation) work is editing, synchronization, and
+  `gofmt` only.
 - Use `/users/sgoetz/Code/linkouts-port-test` as the isolated remote checkout
   for Linkouts port verification. Do not disturb the dirty DAKP checkout at
   `/users/sgoetz/Code/graph-monorepo`.
