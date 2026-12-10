@@ -52,8 +52,8 @@ def contributors_by_pair(assertions_path: Path) -> dict[tuple[str, str], frozens
     """Union each pair's TSV ``upstream_resource_ids`` cell into one contributor set.
 
     Rows are keyed exactly like the shaper aggregates them (``_norm`` pair key). Rows
-    folded by Tablassert's collision merge into one edge union here, so the merged edge
-    cites every source that fed any of its rows.
+    with the same normalized pair are unioned here. Edges folded across distinct pairs
+    by Tablassert are handled during lookup.
     """
     frame = pl.read_csv(assertions_path, separator="\t")
     missing = {*(c for c in ("subject_text", "object_text") if c not in frame.columns)}
@@ -77,6 +77,38 @@ def contributors_by_pair(assertions_path: Path) -> dict[tuple[str, str], frozens
         key = (_norm(subject_text), _norm(object_text))
         contributors.setdefault(key, set()).update(sources)
     return {key: frozenset(sources) for key, sources in contributors.items()}
+
+
+def _edge_contributors(
+    by_pair: dict[tuple[str, str], frozenset[str]], subject: str, object_: str
+) -> frozenset[str] | None:
+    """Look up an exact pair or recover the pairs behind a pipe-joined collision fold."""
+    exact = by_pair.get((_norm(subject), _norm(object_)))
+    if exact is not None or ("|" not in subject and "|" not in object_):
+        return exact
+
+    subjects = {_norm(name) for name in subject.split("|")}
+    objects = {_norm(name) for name in object_.split("|")}
+    matched_subjects: set[str] = set()
+    matched_objects: set[str] = set()
+    upstreams: set[str] = set()
+    missing_upstreams = False
+    # Tablassert folds the slots independently, losing pair boundaries. Recover
+    # candidate pairs from the TSV and require every name to be accounted for.
+    # If both slots fold, the TSV can in principle contain a cross-pair that
+    # resolved elsewhere; the folded KGX alone cannot distinguish that case.
+    for left in subjects:
+        for right in objects:
+            sources = by_pair.get((left, right))
+            if sources is None:
+                continue
+            matched_subjects.add(left)
+            matched_objects.add(right)
+            upstreams.update(sources)
+            missing_upstreams |= not sources
+    if matched_subjects != subjects or matched_objects != objects:
+        return None
+    return frozenset() if missing_upstreams else frozenset(upstreams)
 
 
 def _rescope_sources(sources: Any, contributors: frozenset[str]) -> list[dict[str, Any]]:
@@ -112,8 +144,8 @@ def align_composition_provenance(edges_path: Path, assertions_path: Path) -> dic
     """Rescope every composition edge's ``sources`` to its contributing FDA sources.
 
     Streams the edges ndjson; composition edges are matched to the assertion TSV via
-    ``original_subject``/``original_object`` (the shaper's normalized pair key) and
-    rewritten to cite exactly the TSV contributors. Non-composition lines keep their
+    ``original_subject``/``original_object`` (including names joined by collision folding)
+    and rewritten to cite the matched TSV contributors. Non-composition lines keep their
     exact bytes. Atomic and idempotent: the file is replaced only when at least one edge
     changed, and a second run over truthful edges reports zero rescopes.
 
@@ -150,7 +182,7 @@ def align_composition_provenance(edges_path: Path, assertions_path: Path) -> dic
                             "original_subject/original_object to match against the assertion table"
                         )
                         raise RuntimeError(msg)
-                    pair = contributors.get((_norm(subject_text), _norm(object_text)))
+                    pair = _edge_contributors(contributors, subject_text, object_text)
                     if pair is None:
                         msg = (
                             f"composition edge {edge.get('id')!r} "

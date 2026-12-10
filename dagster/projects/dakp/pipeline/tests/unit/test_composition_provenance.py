@@ -188,6 +188,56 @@ def test_merged_rows_union_their_contributors(tmp_path: Path) -> None:
     ]
 
 
+def test_folded_names_match_real_pairs_and_union_sources(tmp_path: Path) -> None:
+    edges = tmp_path / "kg.edges.ndjson"
+    write_edges(
+        edges,
+        composition_edge(
+            original_subject="0.9% SODIUM CHLORIDE|ISOTONIC SODIUM CHLORIDE|SODIUM CHLORIDE 0.9%",
+            original_object="CHLORIDE ION|chloride",
+            sources=[
+                dict(PRIMARY, upstream_resource_ids=["infores:dailymed"]),
+                SUPPORTING_DAILYMED,
+                SUPPORTING_DRUGSFDA,
+            ],
+        ),
+    )
+    tsv = tmp_path / "composition.tsv"
+    tsv.write_text(
+        "subject_text\tobject_text\tupstream_resource_ids\n"
+        "0.9% Sodium Chloride\tChloride ion\tinfores:dailymed\n"
+        "Isotonic Sodium Chloride\tChloride ion\tinfores:drugs-at-fda\n"
+        "Sodium Chloride 0.9%\tchloride\tinfores:dailymed\n",
+        encoding="utf-8",
+    )
+
+    assert align_composition_provenance(edges, tsv) == {"edges_checked": 1, "edges_rescoped": 1}
+    assert read_edges(edges)[0]["sources"] == [PRIMARY, SUPPORTING_DAILYMED, SUPPORTING_DRUGSFDA]
+    assert align_composition_provenance(edges, tsv)["edges_rescoped"] == 0
+
+
+@pytest.mark.parametrize(
+    ("slot", "folded"),
+    [
+        ("original_subject", "DEMULEN 1/50-28|UNKNOWN"),
+        ("original_object", "ETHYNODIOL DIACETATE|UNKNOWN"),
+    ],
+)
+def test_partially_matched_fold_fails_without_replacing_edges(
+    tmp_path: Path, slot: str, folded: str
+) -> None:
+    edges = tmp_path / "kg.edges.ndjson"
+    write_edges(edges, composition_edge(), composition_edge(**{slot: folded}))
+    before = edges.read_bytes()
+    tsv = tmp_path / "composition.tsv"
+    tsv.write_text(DRUGSFDA_ONLY_TSV, encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="no assertion-table row"):
+        align_composition_provenance(edges, tsv)
+
+    assert edges.read_bytes() == before
+
+
 def test_edge_without_original_texts_fails_loudly(tmp_path: Path) -> None:
     edges = tmp_path / "kg.edges.ndjson"
     write_edges(edges, composition_edge(original_subject=None, original_object=None))
