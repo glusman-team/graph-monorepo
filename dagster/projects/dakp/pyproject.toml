@@ -33,7 +33,7 @@ ner = [
   # the subject denylist's `antijoin` membership filter (the ICD-10-CM screen), which 22.1.0
   # rejects at config validation; 22.1.0 already carries species_context_qualifier and
   # biolink-model 4.4.6.
-  "tablassert[cli,log,qc]>=22.2.0,<23",
+  "tablassert[cli,log,qc]>=22.2.0,<25",
 ]
 
 [build-system]
