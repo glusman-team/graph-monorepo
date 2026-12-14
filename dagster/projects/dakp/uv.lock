@@ -530,7 +530,7 @@ ner = [
     { name = "gliner2", specifier = ">=2.1,<3" },
     { name = "huggingface-hub", specifier = ">=0.34" },
     { name = "peft", specifier = ">=0.14" },
-    { name = "tablassert", extras = ["cli", "log", "qc"], specifier = ">=22.2.0,<23" },
+    { name = "tablassert", extras = ["cli", "log", "qc"], specifier = ">=24.0.0,<25" },
     { name = "torch", specifier = ">=2.8,<2.16", index = "https://download.pytorch.org/whl/cu126" },
     { name = "transformers", specifier = ">=5,<6" },
 ]
@@ -2109,21 +2109,22 @@ wheels = [
 
 [[package]]
 name = "tablassert"
-version = "22.2.0"
+version = "24.0.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "biolink-model" },
     { name = "fastexcel" },
+    { name = "linkml-runtime" },
     { name = "polars" },
     { name = "pyarrow" },
     { name = "pydantic" },
     { name = "pyyaml" },
     { name = "rapidfuzz" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/b3/7e/f6a3ae044f4ac8919d3ee240ec416a391040916ba83a360f65b5b4a1467c/tablassert-22.2.0.tar.gz", hash = "sha256:8778eb9e46f2b37ea96cec15906c894de5e38e5c657ec48f5f82b60d519be367", size = 372850, upload-time = "2026-10-22T18:05:42.509Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/f1/45/f8cc4b24470cd841c32d48c1d87d0619477b1a56fb21296c5864e0dc1076/tablassert-24.0.0.tar.gz", hash = "sha256:05c37e0a3f04144f8a4eec06c6528162df7bb476b99de554ee9740edcf43e31f", size = 383116, upload-time = "2026-12-10T19:59:41.703Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/7b/46/9e0f619512f57a7bb3bac11da061c88f25a0917303764cbd17394ead15c4/tablassert-22.2.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:ba3dab5093a953e05d5c5676ef205b66136c56ad45adf699503f80cd4f13701a", size = 1571551, upload-time = "2026-10-22T18:05:31.116Z" },
-    { url = "https://files.pythonhosted.org/packages/f1/b8/3e1bef19649632d24ff2eb9612c03025a1a7b315b157730bf5bf10da3c1d/tablassert-22.2.0-cp312-cp312-manylinux_2_34_x86_64.whl", hash = "sha256:186225365723e084fadeec8628c3007d7d9d773ed3315ecfc24784468bfd7a25", size = 1825594, upload-time = "2026-10-22T18:05:32.601Z" },
+    { url = "https://files.pythonhosted.org/packages/97/0e/b11cf055175709ef97fa11ba8c435c7ae4e51b77959541538866ebf4ebdb/tablassert-24.0.0-cp312-cp312-macosx_11_0_arm64.whl", hash = "sha256:2702f41bc2aa556ad2dde7f6fd52c34ef7772742e2f7b48f723adde118eec6a8", size = 1600461, upload-time = "2026-12-10T19:59:28.41Z" },
+    { url = "https://files.pythonhosted.org/packages/cd/b3/dd421fd8a033f2bc38e35c874991f370ee1aef24a65970b561576b7c3d9c/tablassert-24.0.0-cp312-cp312-manylinux_2_38_x86_64.whl", hash = "sha256:9f42d8c8214c22a9854feede6569dd5169f2f5c2aa3b1c6d633c2f388b957015", size = 1816478, upload-time = "2026-12-10T19:59:29.767Z" },
 ]
 
 [package.optional-dependencies]

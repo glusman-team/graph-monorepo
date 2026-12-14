@@ -100,7 +100,7 @@ npx nx affected -t test          # fast loop: only what changed
 go build -o bin/dakp-extract ./cmd/dakp-extract   # inside projects/dakp/workers/go
 uv run dg check defs                    # inside dagster/deployments/local (loads every location)
 # gated dakp pipeline tests (tablassert-dependent tests importorskip; CI runs ungated):
-cd dagster/projects/dakp/pipeline && uv run --with 'tablassert[cli,log,qc]==22.2.0' pytest
+cd dagster/projects/dakp/pipeline && uv run --with 'tablassert[cli,log,qc]==24.0.0' pytest
 # one output only, no other stage runs (inside dagster/projects/dakp):
 uv run dagster job execute -j dakp_build_kg_build -m dakp_dag.definitions
 uv run dagster asset materialize --select kg_build -m dakp_dag.definitions
