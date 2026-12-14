@@ -20,6 +20,9 @@ dagster/.dagster-home/
 # local env overrides (never committed)
 .env
 
+# local planning notes (never committed)
+plans/
+
 # built worker and Nx outputs
 /dist/
 dagster/projects/*/workers/go/bin/
