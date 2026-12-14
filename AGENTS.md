@@ -28,6 +28,11 @@ Monorepo for ISB multiomics knowledge-graph pipelines and their reader:
 - Use `/users/sgoetz/Code/linkouts-port-test` as the isolated remote checkout
   for Linkouts port verification. Do not disturb the dirty DAKP checkout at
   `/users/sgoetz/Code/graph-monorepo`.
+- On `wenceslaus`, never use the snap `uv` (`/snap/bin/uv`, first on the
+  default non-interactive `PATH`). It fails before doing any work with
+  `cannot create user data directory: /users/sgoetz/snap/astral-uv/<rev>: Not a directory`.
+  Prefix remote commands with `export PATH=/users/sgoetz/.local/bin:$PATH` and
+  confirm with `uv --version`. Overriding `HOME` does not fix it.
 - The user's remote `~/.envrc` may be copied for the port but never edited or
   printed. Real credentials never enter source, logs, or test reports.
 
