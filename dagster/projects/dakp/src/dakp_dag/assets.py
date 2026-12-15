@@ -430,6 +430,11 @@ def _run_shape(
                 "cache_hit": False,
                 "family": family.name,
                 "table": family.table,
+                **(
+                    {"additional_tables": list(family.additional_tables)}
+                    if family.additional_tables
+                    else {}
+                ),
             }
         )
     finally:
@@ -439,7 +444,7 @@ def _run_shape(
 
 @dg.asset(
     name="shape_approved_treats",
-    description="Shape FDA/EMA-approved treatment assertions (family: approved_treats).",
+    description="Shape FDA/EMA-approved treatment and prevention assertions.",
     deps=[
         EXTRACT_ASSETS["dailymed"],
         EXTRACT_ASSETS["drugsfda"],
@@ -469,7 +474,7 @@ def shape_approved_treats(context: AssetExecutionContext) -> dg.MaterializeResul
     name="shape_faers_uses",
     description=(
         "Shape FAERS + Canada Vigilance observed-use assertions (family: "
-        "faers_applied_to_treat). Depends on the approved-treats table for the "
+        "faers_applied_to_treat). Depends on the approved indication tables for the "
         "approval-status cross-reference; FAERS indication text bypasses NER."
     ),
     deps=[

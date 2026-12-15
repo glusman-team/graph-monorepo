@@ -176,6 +176,7 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict
 
 from dakp_pipeline import icd10cm_curies, icd10cm_denylist
+from dakp_pipeline.assertions.indication_predicates import PREVENTATIVE
 from dakp_pipeline.io import schemas
 from dakp_pipeline.io.artifact_store import ArtifactStore
 from dakp_pipeline.io.contracts import ArtifactRef, TaskContext
@@ -309,8 +310,12 @@ _TABLE_SOURCE_URLS: dict[str, tuple[str, ...]] = {
         drugsfda_source.DRUGSFDA_DATA_FILES_URL,
     ),
 }
+_TABLE_SOURCE_URLS[schemas.APPROVED_PREVENTION_TABLE] = _TABLE_SOURCE_URLS[
+    schemas.APPROVED_TREATS_TABLE
+]
+
 GRAPH_DESCRIPTION = (
-    "Drug Approvals Knowledge Provider: FDA/EMA-approved treatment relationships, "
+    "Drug Approvals Knowledge Provider: FDA/EMA-approved treatment and prevention relationships, "
     "FAERS-observed applied-to-treat uses, contraindications text-mined from DailyMed, and "
     "drug-product/active-ingredient composition from DailyMed SPL and Drugs@FDA, "
     "modeled from DailyMed, Drugs@FDA, FAERS, and the EMA medicines registry. "
@@ -948,7 +953,8 @@ def _rig_config(
 
 # Canonical emission order for assertion tables.
 _TABLE_ORDER = (
-    "approved_treats_assertions",
+    schemas.APPROVED_TREATS_TABLE,
+    schemas.APPROVED_PREVENTION_TABLE,
     "faers_applied_to_treat_assertions",
     "contraindication_assertions",
     COMPOSITION_TABLE,
@@ -1244,7 +1250,13 @@ _SUBJECT_EXCLUDE_REGEX: tuple[str, ...] = (
 # Every family uses ``AGENT_TYPE`` — the agent type the legacy DAKP KG shipped on all three
 # predicates (``manual_validation_of_automated_agent``).
 _TABLE_SPECS: dict[str, tuple[str, str, str, str]] = {
-    "approved_treats_assertions": ("approved_treats", "treats", "knowledge_assertion", AGENT_TYPE),
+    schemas.APPROVED_TREATS_TABLE: ("approved_treats", "treats", "knowledge_assertion", AGENT_TYPE),
+    schemas.APPROVED_PREVENTION_TABLE: (
+        "approved_prevention",
+        PREVENTATIVE.removeprefix("biolink:"),
+        "knowledge_assertion",
+        AGENT_TYPE,
+    ),
     "faers_applied_to_treat_assertions": (
         "faers_applied_to_treat",
         "applied_to_treat",
@@ -1955,8 +1967,12 @@ def table_config(table: str, *, icd10cm_url: str | None = None) -> dict[str, Any
     _basename, predicate, knowledge_level, agent_type = _TABLE_SPECS[
         table
     ]  # KeyError for unknown tables
+    # Both approved-indication tables share the same column contract and encoding policy.
+    encoding_table = (
+        schemas.APPROVED_TREATS_TABLE if table == schemas.APPROVED_PREVENTION_TABLE else table
+    )
     annotations: list[dict[str, Any]] = []
-    for column, annotation, split_by in _TABLE_ANNOTATIONS[table]:
+    for column, annotation, split_by in _TABLE_ANNOTATIONS[encoding_table]:
         entry: dict[str, Any] = {
             "annotation": annotation,
             "method": "column",
@@ -1968,7 +1984,7 @@ def table_config(table: str, *, icd10cm_url: str | None = None) -> dict[str, Any
             entry["split_by"] = split_by
         annotations.append(entry)
     qualifiers: list[dict[str, Any]] = []
-    for qualifier, column in _TABLE_QUALIFIERS[table]:
+    for qualifier, column in _TABLE_QUALIFIERS[encoding_table]:
         entry: dict[str, Any] = {
             "qualifier": qualifier,
             "method": "column",
@@ -1998,20 +2014,26 @@ def table_config(table: str, *, icd10cm_url: str | None = None) -> dict[str, Any
         "subject": {
             "method": "column",
             "encoding": column_letter(table, SUBJECT_COLUMN),
-            "prioritize": list(_TABLE_SUBJECT_PRIORITIZE.get(table, SUBJECT_PRIORITIZE)),
-            "avoid": category_avoid_list(_TABLE_SUBJECT_PRIORITIZE.get(table, SUBJECT_PRIORITIZE)),
+            "prioritize": list(_TABLE_SUBJECT_PRIORITIZE.get(encoding_table, SUBJECT_PRIORITIZE)),
+            "avoid": category_avoid_list(
+                _TABLE_SUBJECT_PRIORITIZE.get(encoding_table, SUBJECT_PRIORITIZE)
+            ),
             "exclude_regex": list(_SUBJECT_EXCLUDE_REGEX),
         },
         "predicate": predicate,
         "object": {
             "method": "column",
             "encoding": column_letter(table, OBJECT_COLUMN),
-            "prioritize": list(_TABLE_OBJECT_PRIORITIZE.get(table, OBJECT_PRIORITIZE)),
-            "avoid": category_avoid_list(_TABLE_OBJECT_PRIORITIZE.get(table, OBJECT_PRIORITIZE)),
-            "exclude_regex": list(_TABLE_OBJECT_EXCLUDE_REGEXES.get(table, _OBJECT_EXCLUDE_REGEX)),
+            "prioritize": list(_TABLE_OBJECT_PRIORITIZE.get(encoding_table, OBJECT_PRIORITIZE)),
+            "avoid": category_avoid_list(
+                _TABLE_OBJECT_PRIORITIZE.get(encoding_table, OBJECT_PRIORITIZE)
+            ),
+            "exclude_regex": list(
+                _TABLE_OBJECT_EXCLUDE_REGEXES.get(encoding_table, _OBJECT_EXCLUDE_REGEX)
+            ),
         },
         "category_override": dict(
-            _TABLE_OBJECT_CATEGORY_OVERRIDE.get(table, OBJECT_CATEGORY_OVERRIDE)
+            _TABLE_OBJECT_CATEGORY_OVERRIDE.get(encoding_table, OBJECT_CATEGORY_OVERRIDE)
         ),
     }
     if qualifiers:  # no backing column => no ``qualifiers`` key (Tablassert treats absent and empty alike; keep configs minimal)
@@ -2023,7 +2045,7 @@ def table_config(table: str, *, icd10cm_url: str | None = None) -> dict[str, Any
         "delimiter": "\t",
     }
     reindex: list[dict[str, Any]] = []
-    subject_denylist = _TABLE_SUBJECT_DENYLIST.get(table)
+    subject_denylist = _TABLE_SUBJECT_DENYLIST.get(encoding_table)
     if subject_denylist:
         # ONE antijoin membership filter, not one ``ne`` per casing rendering: Tablassert >= 22.2.0
         # runs the deny set as a polars anti hash join over the raw cell values, so the comparator
@@ -2042,7 +2064,7 @@ def table_config(table: str, *, icd10cm_url: str | None = None) -> dict[str, Any
     object_letter = column_letter(table, OBJECT_COLUMN)
     reindex += [
         {"column": object_letter, "comparison": "ne", "comparator": variant}
-        for name in _TABLE_OBJECT_DENYLISTS.get(table, _TABLE_OBJECT_DENYLIST)
+        for name in _TABLE_OBJECT_DENYLISTS.get(encoding_table, _TABLE_OBJECT_DENYLIST)
         for variant in _casing_variants(name)
     ]
     if reindex:  # the composition table has no row-exclusion filters; keep the key out entirely
@@ -2058,7 +2080,7 @@ def table_config(table: str, *, icd10cm_url: str | None = None) -> dict[str, Any
                 # ``{edge_id}`` placeholder post-build. The FAERS supporting entry additionally
                 # carries its static AEMS record URL; the section ``source.url`` remains the
                 # RIG/audit record.
-                "sources": _sources_template(table),
+                "sources": _sources_template(encoding_table),
                 "knowledge_level": knowledge_level,
                 "agent_type": agent_type,
             }
@@ -2764,7 +2786,7 @@ class TablassertRunner(BaseModel):
                     msg = f"expected exactly one {stem}.edges.ndjson under {kgx_dir} after a successful build-kg, found 0"
                     raise RuntimeError(msg)
                 # Reconcile BEFORE validating (DAKP order): the contract rejects an
-                # applied_to_treat edge that has a resolved treats counterpart but is not
+                # applied_to_treat edge that has a resolved approved indication but is not
                 # approved_for_condition, which is exactly the overlap this promotion repairs.
                 # Validating first would fail every real build carrying such overlap.
                 if composition:

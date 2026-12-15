@@ -24,6 +24,7 @@ from dakp_pipeline.assertions.approved_treats import (
     build_approved_treats_rows,
 )
 from dakp_pipeline.assertions.evidence import DailyMedEvidence
+from dakp_pipeline.assertions.indication_predicates import TREATS
 from dakp_pipeline.io.contracts import TaskContext
 from dakp_pipeline.ner.ner import DiseaseNER, Mention
 
@@ -617,6 +618,7 @@ def test_approved_qualifier_merge_keeps_highest_score_and_deterministic_tie(
 ) -> None:
     observations = [
         {
+            "predicates": (TREATS,),
             "set_id": "SET-A",
             "doc_id": "DOC-A",
             "context": "indication",
@@ -628,6 +630,7 @@ def test_approved_qualifier_merge_keeps_highest_score_and_deterministic_tie(
             "model_score": 0.0,
         },
         {
+            "predicates": (TREATS,),
             "set_id": "SET-A",
             "doc_id": "DOC-B",
             "context": "indication",
@@ -639,6 +642,7 @@ def test_approved_qualifier_merge_keeps_highest_score_and_deterministic_tie(
             "model_score": 0.0,
         },
         {
+            "predicates": (TREATS,),
             "set_id": "SET-A",
             "doc_id": "DOC-C",
             "context": "indication",
@@ -662,6 +666,7 @@ def test_approved_aggregation_handles_empty_observations_and_upgrades_model(
 ) -> None:
     """The aggregator must drop empty observations and retain the highest context-model score."""
     first = {
+        "predicates": (TREATS,),
         "set_id": "SET-A",
         "doc_id": "DOC-A",
         "context": "indication",
@@ -672,6 +677,7 @@ def test_approved_aggregation_handles_empty_observations_and_upgrades_model(
         "model_score": 0.2,
     }
     second = {
+        "predicates": (TREATS,),
         "set_id": "SET-A",
         "doc_id": "DOC-B",
         "context": "indication",
@@ -835,8 +841,10 @@ def test_shaper_uses_injected_ner(ctx: TaskContext, dailymed_refs: Any, drugsfda
     ner = DiseaseNER(gazetteer={"asthma": "disease"})
     injected_ctx = ctx.model_copy(update={"params": {**ctx.params, "ner": ner}})
     refs = ApprovedTreatsShaper().transform([*dailymed_refs, *drugsfda_refs], injected_ctx)
-    assert len(refs) == 1
-    assert refs[0].uri.name == "approved_treats_assertions.tsv"
+    assert [ref.uri.name for ref in refs] == [
+        "approved_treats_assertions.tsv",
+        "approved_prevention_assertions.tsv",
+    ]
 
 
 def test_general_mined_mention_does_not_cite_specific_candidate() -> None:

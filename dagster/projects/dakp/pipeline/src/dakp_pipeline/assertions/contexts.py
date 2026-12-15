@@ -1,14 +1,9 @@
 """Pure assertion-context derivation and sparse qualifier attachment.
 
 The model's context attribute is provenance only. Source/section rules remain authoritative.
-The context vocabulary is exactly the two predicates the pinned biolink-model can carry:
-``indication`` (emitted as ``biolink:treats``, or ``biolink:applied_to_treat`` on
-spontaneous-report sources) and ``contraindication`` (``biolink:contraindicated_in``). The
-former ``prevention``/``observed_prevention`` contexts were removed: biolink-model has no
-``prevents``/``applied_to_prevent`` predicate, so those contexts never had an edge of their
-own and only blurred the treat-vs-contraindicated decision the KG actually stores. Sentence
-cues no longer influence the context either: prophylaxis wording is an indication surface,
-and the treats predicate it already mapped to is what the row emits today.
+Source context is either ``indication`` or ``contraindication``. Approved indication wording
+can refine the default ``biolink:treats`` predicate to ``biolink:preventative_for_condition``
+without changing the context or the spontaneous-report and contraindication predicates.
 """
 
 from __future__ import annotations
@@ -47,10 +42,8 @@ def assertion_context(source: str, section_kind: str, sentence: str) -> str:
     ``source`` is ``dailymed``, ``faers``, ``ema``, or ``canada_vigilance``. Dedicated
     contraindication/warning sections always remain contraindications; every indication surface
     (DailyMed, FAERS, Canada Vigilance, EMA) is an indication. ``sentence`` stays in the
-    signature because every call site derives it per row, but the context no longer depends on
-    sentence cues: the removed prevention vocabulary was the only cue-driven branch, and its
-    rows already emitted the treats-family predicate this function now names directly. Model
-    opinions are intentionally not accepted by this function.
+    signature because call sites derive context per row, but sentence cues only affect the
+    approved-indication predicate, not this section-level context.
     """
     del sentence
     source_key = source.strip().lower()
@@ -72,12 +65,11 @@ def assertion_context(source: str, section_kind: str, sentence: str) -> str:
 
 
 def context_predicate(context: str, source: str) -> str:
-    """Map a context to the predicate the pinned biolink-model can carry.
+    """Map a context to its default source predicate.
 
     Indication rows emit ``biolink:treats`` (registry/SPL sources) or
     ``biolink:applied_to_treat`` (spontaneous-report sources); contraindication rows emit
-    ``biolink:contraindicated_in``. There is no prevention context to map: the vocabulary was
-    trimmed to the two biolink-usable predicates (see the module docstring).
+    ``biolink:contraindicated_in``. Approved indication predicate refinement happens separately.
     """
     source_key = source.strip().lower()
     if source_key not in {"dailymed", "faers", "ema", "canada_vigilance"}:

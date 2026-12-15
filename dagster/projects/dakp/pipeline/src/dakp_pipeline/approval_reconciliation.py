@@ -2,7 +2,7 @@
 
 Text/application matching happens in assertion shapers. Only the resolved KG can answer
 whether two source spellings name the same drug and condition. This pass promotes observed
-uses with an exact resolved treats counterpart; it never demotes a source-derived approval.
+uses with an exact resolved treatment or prevention counterpart; it never demotes a source-derived approval.
 It is not a KG compiler: Tablassert owns resolution, identities and evidence folding.
 """
 
@@ -15,7 +15,9 @@ from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any
 
-TREATS = "biolink:treats"
+from dakp_pipeline.assertions.indication_predicates import APPROVED_INDICATION_PREDICATES
+from dakp_pipeline.assertions.indication_predicates import TREATS as TREATS
+
 OBSERVED = "biolink:applied_to_treat"
 APPROVED = "approved_for_condition"
 
@@ -43,12 +45,13 @@ def approved_resolved_pairs(edges: Iterable[Mapping[str, Any]]) -> set[tuple[str
     return {
         pair
         for edge in edges
-        if edge.get("predicate") == TREATS and (pair := resolved_pair(edge)) is not None
+        if edge.get("predicate") in APPROVED_INDICATION_PREDICATES
+        and (pair := resolved_pair(edge)) is not None
     }
 
 
 def reconcile_approval_status(path: Path) -> int:
-    """Atomically promote observed uses with resolved treats counterparts in NDJSON.
+    """Atomically promote observed uses with resolved approved indications in NDJSON.
 
     Two streaming passes retain only the approved pair set, not the whole graph. Input order,
     unchanged record bytes, identities, qualifiers and all evidence stay intact. JSON or I/O

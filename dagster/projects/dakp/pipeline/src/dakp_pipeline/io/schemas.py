@@ -157,9 +157,13 @@ FAERS_CASES_COLUMNS = [
     "effects",
 ]
 
+APPROVED_TREATS_TABLE = "approved_treats_assertions"
+APPROVED_PREVENTION_TABLE = "approved_prevention_assertions"
+
 # Single registry: assertion table name -> ordered columns.
 ASSERTION_TABLES: dict[str, list[str]] = {
-    "approved_treats_assertions": APPROVED_TREATS_COLUMNS,
+    APPROVED_TREATS_TABLE: APPROVED_TREATS_COLUMNS,
+    APPROVED_PREVENTION_TABLE: APPROVED_TREATS_COLUMNS.copy(),
     "faers_applied_to_treat_assertions": FAERS_APPLIED_TO_TREAT_COLUMNS,
     "contraindication_assertions": CONTRAINDICATION_COLUMNS,
     "side_effect_assertions": CONTRAINDICATION_COLUMNS.copy(),

@@ -34,13 +34,15 @@ import-safe and monkeypatchable. Three public entry points:
   (allowing improved coverage and improved mappings). The invariants are the
   family/provenance/label contracts the legacy DAKP established and the rebuild locks in:
 
+  * ``biolink:preventative_for_condition``: explicit prevention in an approved indication,
+    with the same approval, provenance and DailyMed evidence requirements as treatment.
   * ``biolink:treats`` — FDA/EMA-approved condition assertions: ``clinical_approval_status`` is
     ``approved_for_condition`` with DailyMed **and** FAERS upstream (FDA-derived rows),
     ``infores:ema`` upstream (EMA MeSH therapeutic-area registry rows), or ``infores:epar``
     upstream (EPAR indication-mined rows).
   * ``biolink:applied_to_treat`` — FAERS-observed use cross-referenced with the approved-treats
-    table: ``clinical_approval_status`` is ``approved_for_condition`` when the pair has a treats
-    counterpart, else ``off_label_use`` (``not_provided`` only in the degraded no-approved-table
+    table: ``clinical_approval_status`` is ``approved_for_condition`` when the pair has an
+    approved treatment or prevention counterpart, else ``off_label_use`` (``not_provided`` only in the degraded no-approved-table
     mode) — all biolink-valid ``ClinicalApprovalStatusEnum`` members (the legacy ``observed_use``
     label is not one) — with FAERS as the primary upstream source.
   * ``biolink:contraindicated_in`` — contraindication assertions text-mined from DailyMed SPL
@@ -68,6 +70,11 @@ import polars as pl
 from pydantic import BaseModel, ConfigDict, Field
 
 from dakp_pipeline.assertions.evidence import is_fda_application_number
+from dakp_pipeline.assertions.indication_predicates import (
+    APPROVED_INDICATION_PREDICATES,
+    PREVENTATIVE,
+    TREATS,
+)
 from dakp_pipeline.io import schemas
 from dakp_pipeline.io.contracts import ArtifactRef
 from dakp_pipeline.logging_setup import logger, stats
@@ -118,7 +125,7 @@ PINNED_EDGE_CATEGORIES: tuple[str, ...] = (
 )
 _PINNED_SET = frozenset(PINNED_EDGE_CATEGORIES)
 
-PREDICATE_TREATS = "biolink:treats"
+PREDICATE_TREATS = TREATS
 PREDICATE_APPLIED_TO_TREAT = "biolink:applied_to_treat"
 PREDICATE_CONTRAINDICATED_IN = "biolink:contraindicated_in"
 PREDICATE_HAS_ACTIVE_INGREDIENT = "biolink:has_active_ingredient"
@@ -148,6 +155,11 @@ EDGE_FAMILIES: dict[str, EdgeFamily] = {
         predicate=PREDICATE_TREATS,
         required_upstream=frozenset({INFORES_DAILYMED, INFORES_FAERS}),
         alternative_upstream=(frozenset({INFORES_EMA}), frozenset({INFORES_EPAR})),
+    ),
+    PREVENTATIVE: EdgeFamily(
+        predicate=PREVENTATIVE,
+        required_upstream=frozenset({INFORES_DAILYMED, INFORES_FAERS}),
+        alternative_upstream=(frozenset({INFORES_EPAR}),),
     ),
     PREDICATE_APPLIED_TO_TREAT: EdgeFamily(
         predicate=PREDICATE_APPLIED_TO_TREAT,
@@ -557,7 +569,7 @@ def _check_edge(
             )
 
     if (
-        predicate == PREDICATE_TREATS
+        predicate in APPROVED_INDICATION_PREDICATES
         and any(
             isinstance(value, str) and _US_HUMAN_DRUG_APPROVAL.fullmatch(value)
             for value in _kgx_slot_values(edge.get("regulatory_approvals"))
@@ -739,7 +751,14 @@ FAMILY_INVARIANTS: dict[str, FamilyInvariant] = {
         knowledge_level="knowledge_assertion",
         alternative_upstream=(frozenset({INFORES_EMA}), frozenset({INFORES_EPAR})),
     ),
-    # applied_to_treat: approved_for_condition (treats counterpart) / off_label_use (none) /
+    PREVENTATIVE: FamilyInvariant(
+        predicate=PREVENTATIVE,
+        required_upstream=frozenset({INFORES_DAILYMED, INFORES_FAERS}),
+        clinical_approval_status=frozenset({"approved_for_condition"}),
+        knowledge_level="knowledge_assertion",
+        alternative_upstream=(frozenset({INFORES_EPAR}),),
+    ),
+    # applied_to_treat: approved_for_condition (approved indication counterpart) / off_label_use (none) /
     # not_provided (no approved-treats table to check against — degraded mode).
     PREDICATE_APPLIED_TO_TREAT: FamilyInvariant(
         predicate=PREDICATE_APPLIED_TO_TREAT,
@@ -773,7 +792,13 @@ FAMILY_INVARIANTS: dict[str, FamilyInvariant] = {
     ),
 }
 
-EXPECTED_FAMILIES: tuple[str, ...] = tuple(FAMILY_INVARIANTS)
+EXPECTED_FAMILIES: tuple[str, ...] = (
+    PREDICATE_TREATS,
+    PREVENTATIVE,
+    PREDICATE_APPLIED_TO_TREAT,
+    PREDICATE_CONTRAINDICATED_IN,
+    PREDICATE_HAS_ACTIVE_INGREDIENT,
+)
 
 
 class RegressionViolation(BaseModel):

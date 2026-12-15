@@ -21,7 +21,7 @@ rebuild (``statistical_association``).
 
 ``clinical_approval_status`` cross-references the pair against the approved-treats table (the
 legacy postprocess rule, ``ref/legacy/bin/dakp-postprocess2jsonlBL.py``): ``approved_for_condition``
-when the same (drug, condition) pair has a ``biolink:treats`` row, else ``off_label_use`` — the
+when the same (drug, condition) pair has an approved treatment or prevention row, else ``off_label_use`` — the
 observed use is real-world but not label-approved. ``not_provided`` is emitted only when no
 approved-treats table was available to check against (degraded mode). All three values are
 biolink-valid ``ClinicalApprovalStatusEnum`` members (the legacy ``observed_use`` label never was
@@ -130,6 +130,7 @@ from dakp_pipeline.assertions.evidence import (
 )
 from dakp_pipeline.assertions.species import HUMAN_TAXON
 from dakp_pipeline.io.contracts import ArtifactRef, TaskContext
+from dakp_pipeline.io.schemas import APPROVED_PREVENTION_TABLE, APPROVED_TREATS_TABLE
 from dakp_pipeline.logging_setup import logger, stats, step
 from dakp_pipeline.ner.dictionary import normalize_text
 from dakp_pipeline.sources.canada_vigilance import (
@@ -210,9 +211,13 @@ class ObservedUsesShaper:
                         "source_record_id",
                     ),
                 )
-                approved = find_table(inputs, "approved_treats_assertions.tsv")
+                approved_tables = [
+                    frame
+                    for table in (APPROVED_TREATS_TABLE, APPROVED_PREVENTION_TABLE)
+                    if (frame := find_table(inputs, f"{table}.tsv")) is not None
+                ]
                 approved_index = (
-                    ApprovedTreatsIndex.from_frame(approved) if approved is not None else None
+                    ApprovedTreatsIndex.from_frames(approved_tables) if approved_tables else None
                 )
                 approvals = build_fda_approval_index(inputs)
                 cv_indications = find_table(inputs, _CV_INDICATIONS_FILENAME)
@@ -317,7 +322,12 @@ class ApprovedTreatsIndex(BaseModel):
 
     @classmethod
     def from_frame(cls, approved: pl.DataFrame) -> ApprovedTreatsIndex:
-        """Build both keys from the approved-treats table (one pass, no copies).
+        """Build both keys from one approved-indication table."""
+        return cls.from_frames((approved,))
+
+    @classmethod
+    def from_frames(cls, approved: Iterable[pl.DataFrame]) -> ApprovedTreatsIndex:
+        """Build shared lookup keys from treatment and prevention rows without copying tables.
 
         Rows with an empty subject or object contribute nothing to ``pairs``; a row with an
         empty object contributes nothing to ``objects_by_approval`` either, because an
@@ -334,7 +344,7 @@ class ApprovedTreatsIndex(BaseModel):
         """
         pairs: set[tuple[str, str]] = set()
         objects: dict[str, set[str]] = {}
-        for rec in approved.iter_rows(named=True):
+        for rec in (row for frame in approved for row in frame.iter_rows(named=True)):
             subject = _pair_key(str(rec.get("subject_text") or ""))
             obj = _pair_key(str(rec.get("object_text") or ""))
             if subject and obj:

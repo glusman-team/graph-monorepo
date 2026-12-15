@@ -1,6 +1,6 @@
 """Approved-treatment assertion aggregation.
 
-Builds ``approved_treats_assertions.tsv``: FDA-approved drug→condition assertions.
+Builds separate approved treatment and prevention tables from FDA/EMA indications.
 
 Aggregation rule (explicit and tested)
 ---------------------------------------
@@ -104,7 +104,8 @@ disease baseline. Canonical CURIE mapping is a later milestone (text-first).
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
+from itertools import product as cartesian_product
 from typing import Any
 
 import polars as pl
@@ -145,7 +146,12 @@ from dakp_pipeline.assertions.evidence import (
     pipe_safe_text,
     sorted_pipe,
     spl_evidence_pipe,
-    write_assertion_table,
+    write_assertion_tables,
+)
+from dakp_pipeline.assertions.indication_predicates import (
+    PREVENTATIVE,
+    TREATS,
+    indication_predicates,
 )
 from dakp_pipeline.assertions.ner_dispatch import (
     _resolve_devices,
@@ -156,14 +162,15 @@ from dakp_pipeline.assertions.ner_dispatch import (
 from dakp_pipeline.assertions.observed_uses import is_non_disease_indication
 from dakp_pipeline.assertions.species import HUMAN_TAXON
 from dakp_pipeline.io.contracts import ArtifactRef, TaskContext
+from dakp_pipeline.io.schemas import APPROVED_PREVENTION_TABLE, APPROVED_TREATS_TABLE
 from dakp_pipeline.logging_setup import logger, progress, stats, step
 from dakp_pipeline.ner.dictionary import normalize_text, normalize_with_map
 from dakp_pipeline.ner.mention_cache import MentionCache
 from dakp_pipeline.ner.ner import DiseaseNER, Mention
 from dakp_pipeline.textnorm import defaersify
 
-_TABLE = "approved_treats_assertions"
-_PREDICATE = "biolink:treats"
+_TABLE = APPROVED_TREATS_TABLE
+_PREDICATE = TREATS
 _STATUS = "approved_for_condition"
 
 #: Case-table columns the FAERS candidate path reads (projection keeps production-scale reads cheap).
@@ -395,6 +402,9 @@ def _indication_observations(
                     else normalize_text(mask_auxiliary_aids(sentence))
                 )
                 citable = _sentence_cites_object(normalized_sentence, normalized_object)
+                predicates = indication_predicates(sentence, normalized_object) if citable else ()
+                if citable and not predicates:
+                    continue
                 qualifiers = [m for m in local_mentions if m not in objects]
                 sentence_of = lambda _mention, value=sentence: value
                 attached, qualifier_scores = (
@@ -443,6 +453,7 @@ def _indication_observations(
                         "model": best_model.context_model if best_model else "",
                         "model_score": best_model.context_model_score if best_model else 0.0,
                         "citable": citable,
+                        "predicates": predicates,
                     }
                 )
     return observations
@@ -550,9 +561,11 @@ class ApprovedTreatsShaper:
                     ema_registry=ema_registry,
                     smpc_sections=smpc_sections,
                 )
-            return write_assertion_table(
-                _TABLE, rows, inputs, ctx, operation="shape_approved_treats"
-            )
+            tables: dict[str, list[dict[str, str]]] = {_TABLE: [], APPROVED_PREVENTION_TABLE: []}
+            table_for = {TREATS: _TABLE, PREVENTATIVE: APPROVED_PREVENTION_TABLE}
+            for row in rows:
+                tables[table_for[row["predicate"]]].append(row)
+            return write_assertion_tables(tables, inputs, ctx, operation="shape_approved_treats")
 
 
 def _smpc_indication_items(
@@ -716,7 +729,7 @@ def build_approved_treats_rows(
         else _dailymed_candidates(dailymed, disease_map, spl_mentions)
     )
 
-    aggregated: dict[tuple[str, str, str, str], dict[str, Any]] = {}
+    aggregated: dict[tuple[str, str, str, str, str], dict[str, Any]] = {}
     preparations = _PreparationCache()
     candidates_seen = 0
     dropped_no_ingredient_map = 0
@@ -769,8 +782,10 @@ def build_approved_treats_rows(
             continue
         for observation in supported:
             context = observation["context"]
-            for species_curie in observation["species"]:
-                key = (subject_text, cand["object_text"], context, species_curie)
+            for species_curie, predicate in cartesian_product(
+                observation["species"], observation.get("predicates", (TREATS,))
+            ):
+                key = (subject_text, cand["object_text"], context, species_curie, predicate)
                 agg = aggregated.setdefault(
                     key,
                     {
@@ -786,6 +801,7 @@ def build_approved_treats_rows(
                         "faers_source_records": [],
                         "faers_urls": [],
                         "assertion_context": context,
+                        "predicate": predicate,
                         "assertion_context_model": "",
                         "assertion_context_model_score": 0.0,
                         "species_context_text": species_curie,
@@ -835,7 +851,6 @@ def build_approved_treats_rows(
         assertions=len(aggregated),
     )
     fda_rows = [_finalize_row(agg) for _key, agg in sorted(aggregated.items())]
-    ema_rows = build_ema_treats_rows(ema_registry, disease_map) if ema_registry is not None else []
     epar_rows = (
         build_epar_treats_rows(ema_registry, ema_mentions, disease_map)
         if ema_registry is not None
@@ -844,6 +859,15 @@ def build_approved_treats_rows(
     smpc_rows = (
         build_smpc_treats_rows(smpc_sections, ema_registry, smpc_mentions, disease_map)
         if smpc_sections is not None and ema_registry is not None
+        else []
+    )
+    ema_rows = (
+        build_ema_treats_rows(
+            ema_registry,
+            disease_map,
+            prevention_only=_prevention_only_products(epar_rows + smpc_rows),
+        )
+        if ema_registry is not None
         else []
     )
     return sorted(fda_rows + ema_rows + epar_rows + smpc_rows, key=_row_sort_key)
@@ -856,7 +880,7 @@ def _finalize_row(agg: dict[str, Any]) -> dict[str, str]:
         subject_curie=agg["subject_curie"],
         subject_name=agg["subject_text"],
         subject_category="ChemicalEntity",
-        predicate=_PREDICATE,
+        predicate=agg["predicate"],
         object_text=agg["object_text"],
         object_curie=agg["object_curie"],
         object_name=agg["object_name"],
@@ -1027,18 +1051,35 @@ def _ema_indication_items(ema_registry: pl.DataFrame) -> list[tuple[str, str, st
     return items
 
 
-def _row_sort_key(row: Mapping[str, str]) -> tuple[str, str, str, str]:
+def _row_sort_key(row: Mapping[str, str]) -> tuple[str, str, str, str, str]:
     """Total order over the FDA+EMA union (per-source rows keep their own provenance)."""
     return (
         row["subject_text"],
         row["object_text"],
         row["upstream_resource_ids"],
         row["assertion_context"],
+        row["predicate"],
     )
 
 
+def _prevention_only_products(rows: Sequence[Mapping[str, str]]) -> set[tuple[str, str, str]]:
+    """Find product/subject/condition keys for which prose supports only prevention."""
+    preventive: set[tuple[str, str, str]] = set()
+    treatment: set[tuple[str, str, str]] = set()
+    for row in rows:
+        keys = preventive if row["predicate"] == PREVENTATIVE else treatment
+        target = row["object_curie"] or normalize_text(row["object_text"])
+        for approval in row["FDA_regulatory_approvals"].split("|"):
+            if approval:
+                keys.add((approval, row["subject_text"], target))
+    return preventive - treatment
+
+
 def build_ema_treats_rows(
-    ema_registry: pl.DataFrame, disease_map: Mapping[str, Mapping[str, str]]
+    ema_registry: pl.DataFrame,
+    disease_map: Mapping[str, Mapping[str, str]],
+    *,
+    prevention_only: Collection[tuple[str, str, str]] = (),
 ) -> list[dict[str, str]]:
     """EMA approved-treats rows: one per ``(active substance, MeSH therapeutic-area term)`` pair.
 
@@ -1048,15 +1089,21 @@ def build_ema_treats_rows(
     ``therapeutic_area_mesh``. ``FDA_regulatory_approvals`` aggregates the EMA product numbers
     and ``supporting_spl_documents`` the EPAR medicine URLs — deduplicated, sorted, pipe-joined.
     Registry rows carry no sentence, so ``assertion_context`` is the fixed ``indication`` and the
-    sparse qualifier columns stay blank (nullable qualifiers keep the edge).
+    sparse qualifier columns stay blank. For a product and condition explicitly approved only
+    for prevention in prose, the MeSH area is metadata, not an independent treatment claim.
     """
     aggregated: dict[tuple[str, str], dict[str, Any]] = {}
     for rec in ema_registry.iter_rows(named=True):
+        approval = str(rec.get("ema_product_number") or "").strip()
         for substance in _epar_substances(rec):
             for mesh_term in _split_semicolons(str(rec.get("therapeutic_area_mesh") or "")):
+                if prevention_only:
+                    curie, _, _ = _object_attrs(mesh_term, disease_map)
+                    if (approval, substance, curie or normalize_text(mesh_term)) in prevention_only:
+                        continue
                 key = (substance, mesh_term)
                 agg = aggregated.setdefault(key, {"approval_ids": [], "docs": []})
-                agg["approval_ids"].append(str(rec.get("ema_product_number") or "").strip())
+                agg["approval_ids"].append(approval)
                 agg["docs"].append(str(rec.get("medicine_url") or "").strip())
 
     stats(
@@ -1114,7 +1161,7 @@ def build_epar_treats_rows(
     provenance; the EMA product number rides ``FDA_regulatory_approvals`` and the EPAR
     ``medicine_url`` stays in ``supporting_spl_documents``.
     """
-    aggregated: dict[tuple[str, str, str], dict[str, Any]] = {}
+    aggregated: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     mentions_mined = 0
     for index, rec in enumerate(ema_registry.iter_rows(named=True)):
         text = str(rec.get("therapeutic_indication") or "").strip()
@@ -1154,8 +1201,9 @@ def build_epar_treats_rows(
                 if not object_text:
                     continue
                 mentions_mined += 1
-                for substance in subjects:
-                    key = (substance, object_text, context)
+                predicates = indication_predicates(sentence, object_text)
+                for substance, predicate in cartesian_product(subjects, predicates):
+                    key = (substance, object_text, context, predicate)
                     agg = aggregated.setdefault(
                         key,
                         {
@@ -1201,7 +1249,7 @@ def build_epar_treats_rows(
         epar_assertions=len(aggregated),
     )
     rows: list[dict[str, str]] = []
-    for (substance, object_text, context), agg in sorted(aggregated.items()):
+    for (substance, object_text, context, predicate), agg in sorted(aggregated.items()):
         curie, name, category = _object_attrs(object_text, disease_map)
         rows.append(
             row_for(
@@ -1210,7 +1258,7 @@ def build_epar_treats_rows(
                 subject_curie="",
                 subject_name=substance,
                 subject_category="ChemicalEntity",
-                predicate=_PREDICATE,
+                predicate=predicate,
                 object_text=object_text,
                 object_curie=curie,
                 object_name=name,
@@ -1261,7 +1309,7 @@ def build_smpc_treats_rows(
         if product and subjects:
             substances_by_product.setdefault(product, subjects)
 
-    aggregated: dict[tuple[str, str, str], dict[str, Any]] = {}
+    aggregated: dict[tuple[str, str, str, str], dict[str, Any]] = {}
     mentions_mined = 0
     for index, rec in enumerate(smpc_sections.iter_rows(named=True)):
         if str(rec.get("section_kind") or "").strip() != "indications":
@@ -1298,8 +1346,9 @@ def build_smpc_treats_rows(
                 if not object_text:
                     continue
                 mentions_mined += 1
-                for substance in subjects:
-                    key = (substance, object_text, context)
+                predicates = indication_predicates(sentence, object_text)
+                for substance, predicate in cartesian_product(subjects, predicates):
+                    key = (substance, object_text, context, predicate)
                     agg = aggregated.setdefault(
                         key,
                         {
@@ -1346,7 +1395,7 @@ def build_smpc_treats_rows(
         smpc_assertions=len(aggregated),
     )
     rows: list[dict[str, str]] = []
-    for (substance, object_text, context), agg in sorted(aggregated.items()):
+    for (substance, object_text, context, predicate), agg in sorted(aggregated.items()):
         curie, name, category = _object_attrs(object_text, disease_map)
         rows.append(
             row_for(
@@ -1355,7 +1404,7 @@ def build_smpc_treats_rows(
                 subject_curie="",
                 subject_name=substance,
                 subject_category="ChemicalEntity",
-                predicate=_PREDICATE,
+                predicate=predicate,
                 object_text=object_text,
                 object_curie=curie,
                 object_name=name,

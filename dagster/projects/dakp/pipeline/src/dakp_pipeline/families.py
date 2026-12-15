@@ -1,7 +1,7 @@
 """Edge-family registry: the extensibility seam for assertion types.
 
-Every edge predicate DAKP emits is one :class:`EdgeFamily`: a name, its tabular
-TSV contract (from ``io/schemas.ASSERTION_TABLES``), the Biolink predicate and
+Every assertion shaper DAKP runs is registered as an :class:`EdgeFamily`: a name, its tabular
+primary TSV contract (from ``io/schemas.ASSERTION_TABLES``), the default Biolink predicate and
 knowledge-level constants, the shaper class producing the table, and the NER
 mining profile it needs. Shapers register here once; the Dagster assets, the
 Tablassert config generation, and the KGX validator iterate the registry
@@ -43,7 +43,8 @@ class EdgeFamily(BaseModel):
 
     name: str  # registry key, e.g. "approved_treats"
     table: str  # tabular TSV file name, a key of io/schemas.ASSERTION_TABLES
-    predicate: str  # biolink predicate of the emitted edges
+    predicate: str  # biolink predicate of the primary table
+    additional_tables: tuple[str, ...] = ()
     knowledge_level: str  # biolink knowledge_level (Knowledge Level enum)
     agent_type: str  # biolink agent_type
     ner_profile: str | None  # NER mining profile (indications|contraindications) or None
@@ -52,11 +53,14 @@ class EdgeFamily(BaseModel):
 
 def _approved_treats() -> EdgeFamily:
     from dakp_pipeline.assertions.approved_treats import ApprovedTreatsShaper
+    from dakp_pipeline.assertions.indication_predicates import TREATS
+    from dakp_pipeline.io.schemas import APPROVED_PREVENTION_TABLE, APPROVED_TREATS_TABLE
 
     return EdgeFamily(
         name="approved_treats",
-        table="approved_treats_assertions",
-        predicate="biolink:treats",
+        table=APPROVED_TREATS_TABLE,
+        predicate=TREATS,
+        additional_tables=(APPROVED_PREVENTION_TABLE,),
         knowledge_level="knowledge_assertion",
         agent_type="manual_validation_of_automated_agent",
         ner_profile="indications",
@@ -147,7 +151,9 @@ def get_family(name: str) -> EdgeFamily:
 
 def family_tables() -> list[str]:
     """The registered tables in stage order (the Tablassert config + validator iterate this)."""
-    return [family.table for family in all_families()]
+    return [
+        table for family in all_families() for table in (family.table, *family.additional_tables)
+    ]
 
 
 __all__ = ["EdgeFamily", "Shaper", "all_families", "family_tables", "get_family"]
