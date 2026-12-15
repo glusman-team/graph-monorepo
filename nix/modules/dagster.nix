@@ -15,7 +15,7 @@ let
       name = "dakp-worker-source";
     };
     subPackages = [ "cmd/dakp-nercache" ];
-    vendorHash = "sha256-9Gtus2HHAHto9xucFG3PFQjdVamJQYy8Sg0zVt5b6OU=";
+    vendorHash = "sha256-S962EdphucvYD+GX0PxhuKxQAEBwYUYD6IeReBrn/oI=";
     doCheck = false; # nercache tests are run by the Go/Nx test target
   };
   withDagsterHome = ''
