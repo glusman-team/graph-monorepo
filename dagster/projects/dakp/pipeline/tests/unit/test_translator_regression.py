@@ -54,6 +54,11 @@ def _valid_rows() -> list[dict[str, str]]:
             upstream="infores:dailymed|infores:faers",
         ),
         _row(
+            "biolink:preventative_for_condition",
+            status="approved_for_condition",
+            upstream="infores:dailymed|infores:faers",
+        ),
+        _row(
             "biolink:applied_to_treat",
             status="not_provided",
             knowledge_level="statistical_association",
@@ -79,7 +84,7 @@ def test_valid_rows_pass_all_invariants() -> None:
     assert report.ok is True
     assert report.violations == []
     assert report.families_seen == sorted(EXPECTED_FAMILIES)
-    assert report.row_count == 4
+    assert report.row_count == 5
 
 
 def test_real_assertion_tables_preserve_invariants(
@@ -97,9 +102,12 @@ def test_real_assertion_tables_preserve_invariants(
     )
 
     report = check_assertion_tables([*approved, *uses, *contra, *composition])
+    # The fixture may be treatment-only; absence of prevention is not a regression.
+    assert set(report.families_seen) == set(EXPECTED_FAMILIES) - {
+        "biolink:preventative_for_condition"
+    }
     assert report.violations == []
     assert report.ok is True
-    assert report.families_seen == sorted(EXPECTED_FAMILIES)
     assert report.row_count > 0
 
 

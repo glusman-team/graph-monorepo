@@ -104,15 +104,16 @@ rig:
     infores_id: "infores:drugapprovals-kp"
     name: "Drug Approvals Knowledge Provider (DAKP)"
     description: >-
-      Drug Approvals Knowledge Provider: FDA/EMA-approved treatment
-      relationships, FAERS-observed applied-to-treat uses, contraindications
-      text-mined from DailyMed, and drug-product/active-ingredient
-      composition from DailyMed SPL and Drugs@FDA, modeled from DailyMed,
-      Drugs@FDA, FAERS, and the EMA medicines registry. Every edge carries
-      the evidence identifiers backing it; approved-treats edges also carry
-      clinical approval status and FDA application numbers or EMA product
-      numbers, FAERS-observed use edges add case counts, and
-      contraindication edges carry application numbers where available.
+      Drug Approvals Knowledge Provider: FDA/EMA-approved treatment and
+      prevention relationships, FAERS-observed applied-to-treat uses,
+      contraindications text-mined from DailyMed, and
+      drug-product/active-ingredient composition from DailyMed SPL and
+      Drugs@FDA, modeled from DailyMed, Drugs@FDA, FAERS, and the EMA
+      medicines registry. Every edge carries the evidence identifiers
+      backing it; approved-treats edges also carry clinical approval status
+      and FDA application numbers or EMA product numbers, FAERS-observed use
+      edges add case counts, and contraindication edges carry application
+      numbers where available.
     citations:
       - "Generating Biomedical Knowledge Graphs from Knowledge Bases, Registries, and Multiomic Data (preprint): https://pmc.ncbi.nlm.nih.gov/articles/PMC11601480/"
     terms_of_use_info:
@@ -383,6 +384,7 @@ uuid_domain: "infores:drugapprovals-kp"
 uuid_on_collision: merge
 tables:
   - tables/approved_treats.yaml
+  - tables/approved_prevention.yaml
   - tables/faers_applied_to_treat.yaml
   - tables/contraindications.yaml
   - tables/has_active_ingredient.yaml

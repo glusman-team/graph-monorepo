@@ -46,6 +46,17 @@ Stages include:
 - `shape_approved_treats`, `shape_faers_uses`, `shape_contraindications`, and `shape_has_active_ingredient`;
 - `tablassert_configs`, `kg_build`, and `kg_qc`.
 
+`shape_approved_treats` writes both `approved_treats_assertions.tsv` and
+`approved_prevention_assertions.tsv`. Explicit prevention in approved DailyMed, EPAR,
+and SmPC indications emits `biolink:preventative_for_condition` instead of
+`biolink:treats`. If the label independently supports both uses, the graph keeps both
+with their own evidence. FAERS and Canada Vigilance still emit
+`biolink:applied_to_treat`; approved prevention continues to count for their
+approval status.
+
+When upgrading an existing workdir, rerun `shape_approved_treats`, `shape_faers_uses`,
+and `tablassert_configs` before a narrow `kg_build`, or materialize the full chain.
+
 ## Process configuration
 
 Environment variables are resolved in `src/dakp_dag/config.py` at materialization time:

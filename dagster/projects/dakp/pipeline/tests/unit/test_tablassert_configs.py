@@ -291,7 +291,7 @@ def _write_assertion_tsv(table: str, workdir: Workdir) -> Path:
 
 def _assertion_refs(workdir: Workdir) -> list[ArtifactRef]:
     store = ArtifactStore(workdir)
-    tables = (*TABLES, COMPOSITION, "side_effect_assertions")
+    tables = (*TABLES, schemas.APPROVED_PREVENTION_TABLE, COMPOSITION, "side_effect_assertions")
     return [
         store.register(
             _write_assertion_tsv(table, workdir), media_type=schemas.TSV_MEDIA_TYPE, rows=1
@@ -885,7 +885,12 @@ def test_committed_table_configs_match_generator_output() -> None:
     # DAKP's only in the RIG versioning prose (publication version decoupled from the
     # package version), diff verified against dakp v1.25.0 at port time.
     repo_tables = Path(__file__).resolve().parents[1] / "fixtures" / "tables"
-    for table in (*TABLES, COMPOSITION, "side_effect_assertions"):
+    for table in (
+        *TABLES,
+        schemas.APPROVED_PREVENTION_TABLE,
+        COMPOSITION,
+        "side_effect_assertions",
+    ):
         basename = tablassert_configs._TABLE_SPECS[table][0]
         assert (repo_tables / f"{basename}.yaml").read_text(
             encoding="utf-8"
@@ -1347,6 +1352,7 @@ def test_graph_config_structure() -> None:
     )  # default placeholder; generate() writes the real ctx fullmap path
     assert graph["tables"] == [
         "tables/approved_treats.yaml",
+        "tables/approved_prevention.yaml",
         "tables/faers_applied_to_treat.yaml",
         "tables/contraindications.yaml",
         "tables/has_active_ingredient.yaml",
@@ -1791,6 +1797,7 @@ def test_generate_writes_graph_and_table_configs(tmp_path: Path) -> None:
     assert [ref.uri.name for ref in refs] == [
         "graph.yaml",
         "approved_treats.yaml",
+        "approved_prevention.yaml",
         "faers_applied_to_treat.yaml",
         "contraindications.yaml",
         "has_active_ingredient.yaml",
@@ -1815,6 +1822,7 @@ def test_generate_writes_graph_and_table_configs(tmp_path: Path) -> None:
     }
     assert predicates == {
         "approved_treats": "treats",
+        "approved_prevention": "preventative_for_condition",
         "faers_applied_to_treat": "applied_to_treat",
         "contraindications": "contraindicated_in",
         "has_active_ingredient": "has_active_ingredient",
@@ -1850,10 +1858,10 @@ def test_generate_links_assertion_inputs_as_provenance(tmp_path: Path) -> None:
     ctx = _ctx(workdir)
 
     refs = tablassert_configs.generate(assertion_refs, ctx)
-    # The graph manifest lists the four table configs as inputs; each table config lists its TSV.
+    # The graph manifest lists the six table configs as inputs; each table config lists its TSV.
     assert refs[0].manifest is not None
     graph_manifest = json.loads(refs[0].manifest.read_text(encoding="utf-8"))
-    assert len(graph_manifest["inputs"]) == 5
+    assert len(graph_manifest["inputs"]) == 6
 
 
 # --- runner: deferred handoff report ----------------------------------------------
@@ -1874,10 +1882,11 @@ def test_deferred_runner_writes_deferred_handoff_report(tmp_path: Path) -> None:
     assert report["status"] == "deferred"
     assert report["stage"] == "tablassert_handoff"
     assert {entry["table"] for entry in report["assertion_inputs"]} == set(TABLES) | {
+        schemas.APPROVED_PREVENTION_TABLE,
         COMPOSITION,
         "side_effect_assertions",
     }
-    assert len(report["config_inputs"]) == 6  # graph + 5 tables
+    assert len(report["config_inputs"]) == 7  # graph + 6 tables
 
 
 # --- runner: availability probes (importlib.util.find_spec seams) -----------------

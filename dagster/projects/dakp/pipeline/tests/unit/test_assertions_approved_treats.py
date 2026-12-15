@@ -278,8 +278,8 @@ def test_shaper_writes_uncompressed_tsv_with_contract_columns(
     dailymed_refs: list[ArtifactRef], drugsfda_refs: list[ArtifactRef], ctx: TaskContext
 ) -> None:
     refs = ApprovedTreatsShaper().transform([*dailymed_refs, *drugsfda_refs], ctx)
-    assert len(refs) == 1
-    out = refs[0]
+    out, prevention = refs
+    assert schemas.read_table(prevention.uri).is_empty()
     assert out.uri.name == "approved_treats_assertions.tsv"
     assert out.uri.suffix == ".tsv"
 
@@ -549,8 +549,9 @@ def test_shaper_artifact_cites_only_specific_pain_spl(
         },
     )
     refs = ApprovedTreatsShaper().transform([], context)
-    assert len(refs) == 1
-    rows = schemas.read_table(refs[0].uri).to_dicts()
+    treats, prevention = refs
+    assert schemas.read_table(prevention.uri).is_empty()
+    rows = schemas.read_table(treats.uri).to_dicts()
     assert len(rows) == 1
     row = rows[0]
     set_url = "https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=SET-SKIN"

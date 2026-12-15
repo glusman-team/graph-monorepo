@@ -231,11 +231,13 @@ class ArtifactStore:
         source: SourceBlock | None = None,
         table: TableBlock | None = None,
         is_tree: bool = False,
+        index_operation: bool = True,
     ) -> ArtifactRef:
         """Register an artifact already living in the workdir (no copy).
 
         Used for interim parquet and generated TSV outputs. Hashes in place, writes a
         manifest, and returns an :class:`ArtifactRef` whose ``uri`` is ``path``.
+        Multi-output callers can defer indexing until all outputs are registered.
         """
         if not path.exists():
             msg = f"cannot register missing path: {path}"
@@ -275,7 +277,7 @@ class ArtifactStore:
             rows=rows if rows is not None else "-",
             media_type=media,
         )
-        if operation is not None and inputs:
+        if index_operation and operation is not None and inputs:
             self._index_record(
                 operation.name,
                 list(inputs),

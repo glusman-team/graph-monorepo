@@ -19,14 +19,15 @@ def test_registry_tables_match_the_shipped_schemas() -> None:
     """Every family table is a declared assertion table with its shipped column order."""
     shipped = {
         "approved_treats_assertions",
+        "approved_prevention_assertions",
         "faers_applied_to_treat_assertions",
         "contraindication_assertions",
         "side_effect_assertions",
         "has_active_ingredient_assertions",
     }
-    assert {family.table for family in families.all_families()} == shipped
-    for family in families.all_families():
-        assert schemas.ASSERTION_TABLES[family.table]  # registered with a real column list
+    assert set(families.family_tables()) == shipped
+    for table in families.family_tables():
+        assert schemas.ASSERTION_TABLES[table]  # registered with a real column list
 
 
 def test_registry_order_keeps_dependencies_before_consumers() -> None:

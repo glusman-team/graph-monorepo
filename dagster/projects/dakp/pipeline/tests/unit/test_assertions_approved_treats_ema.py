@@ -183,8 +183,9 @@ def test_shaper_unions_fixture_registry_into_the_assertion_tsv(ctx: TaskContext)
     )
 
     refs = ApprovedTreatsShaper().transform(ema_refs, ctx)
-    assert len(refs) == 1
-    frame = schemas.read_table(refs[0].uri)
+    treats, prevention = refs
+    assert schemas.read_table(prevention.uri).is_empty()
+    frame = schemas.read_table(treats.uri)
     assert frame.columns == schemas.APPROVED_TREATS_COLUMNS
 
     rows = frame.to_dicts()
@@ -499,13 +500,15 @@ def test_epar_keeps_the_highest_context_model_and_qualifier_scores(
 ) -> None:
     """Aggregation across sentences keeps the strongest context-model score and qualifier candidate.
 
-    Two sentences can assert the same pair (a treatment sentence and a prevention sentence); the
+    Two sentences can assert the same pair with different qualifiers; the
     context classifier score decides which ``assertion_context_model`` wins, and when the same
     qualifier slot is attached twice the better (score, text) tuple replaces the earlier one.
     """
     from dakp_pipeline.ner.lexical import Mention
 
-    text = "KemSu treats severe pain in elderly patients. KemSu prevents severe pain in adult patients."
+    text = (
+        "KemSu treats severe pain in elderly patients. KemSu reduces severe pain in adult patients."
+    )
     frame = _ema_frame([_registry_row(active_substance="ketamine", therapeutic_indication=text)])
     mentions = [
         Mention(
@@ -548,7 +551,7 @@ def test_epar_keeps_the_highest_context_model_and_qualifier_scores(
         frame, {("ema:EMEA/H/C/006395", "indication"): mentions}, disease_map
     )
 
-    # Both sentences derive the "indication" context, so they aggregate into ONE row: the
+    # Both treatment sentences derive the "indication" context, so they aggregate into ONE row: the
     # context-model score is REPLACED by the higher one (contraindication, 0.8) while the
     # qualifier tie-break ("adult" > "aged" at equal 0.5) keeps the FIRST
     # qualifier — evidence aggregation is max-per-field, never first-or-last-wins wholesale.

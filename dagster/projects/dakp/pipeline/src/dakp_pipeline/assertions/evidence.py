@@ -33,7 +33,7 @@ import json
 import pickle
 import re
 from collections import Counter
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from pathlib import Path
 from typing import Any, Final
 
@@ -982,7 +982,7 @@ def load_or_build_dailymed_evidence(
 
 # Increment when assertion shaping semantics change without a schema/config change.
 # Mention-cache material stays independent: a new shaper can reuse valid mined spans.
-SHAPE_IMPLEMENTATION_VERSION = 10
+SHAPE_IMPLEMENTATION_VERSION = 11
 
 
 def shape_config_fingerprint(ctx: TaskContext) -> str:
@@ -1081,26 +1081,51 @@ def write_assertion_table(
     """Write ``rows`` as the uncompressed TSV for ``table`` and register it with provenance.
 
     Columns are fixed by :data:`dakp_pipeline.io.schemas.ASSERTION_TABLES`; row ordering is the
-    caller's responsibility (shapers sort deterministically before calling). Returns ``[]`` only
-    when the table contract is unknown (cannot happen for the three assertion tables).
+    caller's responsibility (shapers sort deterministically before calling). Unknown table
+    names fail with ``KeyError``.
     ``number_of_cases`` cells are normalized to integer strings before the write — a
     float-formatted count would fail Tablassert's integer slot coercion and drop off the edge
     (:func:`dakp_pipeline.io.schemas.coerce_count_column`); non-whole counts raise.
     """
+    return write_assertion_tables({table: rows}, inputs, ctx, operation=operation)
+
+
+def write_assertion_tables(
+    tables: Mapping[str, list[dict[str, str]]],
+    inputs: list[ArtifactRef],
+    ctx: TaskContext,
+    *,
+    operation: str,
+) -> list[ArtifactRef]:
+    """Write a stage's ordered tables before making the complete output set cacheable."""
+    workdir = Workdir(root=ctx.workdir)
+    store = ArtifactStore(workdir)
+    input_ids = shape_operation_inputs(inputs, ctx)
+    refs = [
+        _write_assertion_table(table, rows, workdir, store, input_ids, operation)
+        for table, rows in tables.items()
+    ]
+    store.record_operation(operation, input_ids, refs)
+    return refs
+
+
+def _write_assertion_table(
+    table: str,
+    rows: list[dict[str, str]],
+    workdir: Workdir,
+    store: ArtifactStore,
+    input_ids: list[str],
+    operation: str,
+) -> ArtifactRef:
     columns = schemas.columns_for(table)
     # Per-phase timer (US-007): the TSV write + provenance registration is the CPU tail every
     # shaper pays; separating it from aggregation shows whether the tail or the merge dominates.
     with step(logger, "assertion_table.write", table=table):
         frame = pl.DataFrame(rows, schema=columns) if rows else pl.DataFrame(schema=columns)
         frame = schemas.coerce_count_column(frame)
-        out = Workdir(root=ctx.workdir).tabular / f"{table}.tsv"
+        out = workdir.tabular / f"{table}.tsv"
         rows_written = schemas.write_tsv(frame, out)
         fingerprint = schemas.schema_fingerprint(columns)
-        store = ArtifactStore(Workdir(root=ctx.workdir))
-        # The manifest inputs carry the shape-stage config fingerprint as a synthetic final id so
-        # the operation-index entry (maintained by ``register``) matches the shape task's skip
-        # lookup (see ``shape_operation_inputs`` / ``cached_shape_outputs``).
-        input_ids = shape_operation_inputs(inputs, ctx)
         ref = store.register(
             out,
             media_type=schemas.TSV_MEDIA_TYPE,
@@ -1109,6 +1134,7 @@ def write_assertion_table(
             inputs=input_ids,
             operation=OperationBlock(name=operation),
             table=TableBlock(rows=rows_written, schema_fingerprint=fingerprint),
+            index_operation=False,
         )
     stats(
         logger,
@@ -1119,7 +1145,7 @@ def write_assertion_table(
         blake3=ref.blake3,
         schema_fingerprint=fingerprint,
     )
-    return [ref]
+    return ref
 
 
 __all__ = [
@@ -1157,4 +1183,5 @@ __all__ = [
     "source_urls",
     "spl_evidence_pipe",
     "write_assertion_table",
+    "write_assertion_tables",
 ]
