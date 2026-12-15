@@ -28,6 +28,7 @@
     "oxlint": "1.97.0"
   },
   "overrides": {
+    "css-what": "8.1.0",
     "minimatch": "11.0.12",
     "nx": {
       "undici": "7.30.2"
