@@ -23,9 +23,9 @@
   },
   "devDependencies": {
     "@naxodev/gonx": "^5.0.2",
-    "knip": "6.55.0",
+    "knip": "6.56.2",
     "nx": "24.1.1",
-    "oxlint": "1.97.0"
+    "oxlint": "1.98.0"
   },
   "overrides": {
     "css-what": "8.1.0",
