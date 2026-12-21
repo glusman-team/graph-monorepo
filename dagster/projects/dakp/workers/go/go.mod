@@ -5,7 +5,7 @@ go 1.26.4
 require (
 	github.com/cockroachdb/pebble/v2 v2.1.7
 	github.com/hupe1980/dagster-pipes-go v0.0.10
-	github.com/parquet-go/parquet-go v0.33.1
+	github.com/parquet-go/parquet-go v0.34.0
 	github.com/zeebo/blake3 v0.3.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/sys v0.51.0
@@ -30,7 +30,7 @@ require (
 	github.com/golang/protobuf v1.5.4 // indirect
 	github.com/golang/snappy v0.0.5-0.20231225225746-43d5d4cd4e0e // indirect
 	github.com/google/uuid v1.6.0 // indirect
-	github.com/klauspost/compress v1.20.5 // indirect
+	github.com/klauspost/compress v1.21.0 // indirect
 	github.com/kr/pretty v0.3.1 // indirect
 	github.com/kr/text v0.2.0 // indirect
 	github.com/matttproud/golang_protobuf_extensions v1.0.4 // indirect
